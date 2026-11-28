@@ -241,12 +241,18 @@ def _next_trading_day(signal, dates, index):
 
 def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
                  rate=COST_RATE, mode="continuous", lot=LOT, group="A",
-                 warm_start=None, bounds=None, signals=None):
+                 warm_start=None, bounds=None, signals=None,
+                 warm_start_date=WARM_START_DATE):
     """returns: {代码: [每日收益]}；plan: {成交日: {代码: 目标权重} 或
     {"weights":..., "budget":..., "signal_date":...}}。
 
     warm_start: 建仓权重（暖启动）；给定时第一天开盘即持有该组合，不收建仓费。
-                mode="lots" 时按首个交易日收盘价整手建仓，剩余现金留作余额。
+                mode="lots" 时按 warm_start_date（默认 WARM_START_DATE =
+                2013-07-29）收盘价整手建仓，剩余现金留作余额，首个交易日
+                （2013-07-30）起按当日价格承接收益；不能用首个交易日的价格建仓。
+    warm_start_date: 暖启动建仓日，只在 mode="lots" 且给了 warm_start 时用于取价。
+                必须不晚于首个交易日，且 prices 里必须有这一天的收盘价，
+                否则抛 InputError，绝不退用首个交易日价格。
     无 warm_start 且首期决策未给 budget 时，有效风险预算按三资产等权起步，
     不会输出三个 0；某期决策给出 budget 后自该期起覆盖。
     bounds:     权重区间，默认 (0.0, 1.0)（主实验不设 5%–60% 限制）。
@@ -291,6 +297,7 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
                  meta={"mode": mode, "initial_capital": float(initial),
                        "cost_rate": float(rate), "bounds": [low, high],
                        "warm_start": None if warm_start is None else dict(warm_start),
+                       "warm_start_date": None if warm_start is None else warm_start_date,
                        "signals": None if signals is None else list(signals)})
 
     cash = float(initial)
@@ -299,20 +306,30 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
     if warm_start is not None:
         _check_weights(warm_start, (low, high), "暖启动权重")
         if mode == "lots":
-            # 暖启动按首个交易日收盘价整手建仓：shares 必须与 value 一起初始化。
-            # 只给 value 不给 shares 时，第一天 value 会被 shares（全 0）重算成 0，
-            # cash 也被减成 0，成交前净值为 0 直接抛错（评审第 2 条）。
-            px0 = prices[dates[0]]
+            # 暖启动按建仓日（默认 2013-07-29）收盘价整手建仓，shares 必须与 value
+            # 一起初始化：只给 value 不给 shares 时，第一天 value 会被 shares（全 0）
+            # 重算成 0，cash 也被减成 0，成交前净值为 0 直接抛错（评审第 2 条）。
+            # 建仓日是 2013-07-29，不是首个交易日 2013-07-30：用首日价格建仓等于
+            # 把建仓时点往后挪一天，首日收益也会被抹掉（评审第 6 条）。
+            if warm_start_date > dates[0]:
+                raise InputError(
+                    f"暖启动建仓日 {warm_start_date} 不能晚于首个交易日 {dates[0]}")
+            if warm_start_date not in prices:
+                raise InputError(
+                    f"lots 暖启动需要建仓日 {warm_start_date} 的收盘价，"
+                    f"不能用首个交易日 {dates[0]} 的价格代替；请在 prices 里补上这一天")
+            px0 = prices[warm_start_date]
             for c in CODES:
                 if c not in px0:
-                    raise InputError(f"暖启动建仓缺少 {dates[0]} 的 {c} 价格")
+                    raise InputError(f"暖启动建仓缺少 {warm_start_date} 的 {c} 价格")
             shares = {c: float(lots_for(float(initial) * warm_start[c], px0[c], lot))
                       for c in CODES}
             value = {c: shares[c] * px0[c] for c in CODES}
             cash = float(initial) - math.fsum(value.values())
             if cash < -1e-9:
                 raise InputError("暖启动整手建仓超出初始资金，检查价格与建仓权重")
-            # 取整后剩余的现金不计入权重，与后续每一天的口径一致。
+            # 取整后剩余的现金不计入权重，与后续每一天的口径一致；
+            # 首个交易日按当天价格重算市值，暖启动次日收益因此保留在账本里。
             current_weights = {c: value[c] / float(initial) for c in CODES}
         else:
             value = {c: float(initial) * warm_start[c] for c in CODES}
