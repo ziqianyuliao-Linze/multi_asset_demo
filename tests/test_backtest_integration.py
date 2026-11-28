@@ -21,10 +21,10 @@ import os
 import tempfile
 import unittest
 
-from backtest_engine import (CODES, FORMAL_START, HOLDING_COLUMNS,
+from backtest_engine import (CODES, FORMAL_START, HOLDING_COLUMNS, InputError,
                              RISK_FREE_ANNUAL, WARM_START_DATE, summarize_formal)
-from backtest_engine.from_interface import (build_formal_plan, load_returns,
-                                            run_formal)
+from backtest_engine.from_interface import (build_formal_plan, load_decisions,
+                                            load_returns, run_formal)
 from data_processing.feature_builder import read_matrix
 from interfaces.data_schema import BacktestRecord
 from risk_metrics.risk_feedback import (build_feedback, portfolio_history,
@@ -259,6 +259,50 @@ class TestFormalSummary(RealDataBase):
         s = summarize_formal(self.led)
         self.assertLess(s["max_drawdown"], 0)
         self.assertAlmostEqual(s["calmar"], s["annual_return"] / abs(s["max_drawdown"]), places=12)
+
+
+class TestDecisionCsvBudget(RealDataBase):
+    """评审第 5 条：决策 CSV 的 budget_* 三列必须同时存在、每行同时填写或同时为空。"""
+
+    def _load(self, text):
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False,
+                                         encoding="utf-8", newline="") as f:
+            f.write(text)
+            path = f.name
+        self.addCleanup(os.remove, path)
+        return load_decisions(path)
+
+    def test_21_预算列只给一部分必须报错(self):
+        text = ("date,510300,511010,518880,budget_510300,budget_511010\n"
+                "2014-11-28,0.5,0.3,0.2,0.4,0.35\n")
+        with self.assertRaises(InputError):
+            self._load(text)
+
+    def test_22_同一行只填部分预算必须报错(self):
+        text = ("date,510300,511010,518880,budget_510300,budget_511010,budget_518880\n"
+                "2014-11-28,0.5,0.3,0.2,0.4,0.35,\n")
+        with self.assertRaises(InputError):
+            self._load(text)
+
+    def test_23_整行留空表示该期没有新预算(self):
+        text = ("date,510300,511010,518880,budget_510300,budget_511010,budget_518880\n"
+                "2014-11-28,0.5,0.3,0.2,0.4,0.35,0.25\n"
+                "2014-12-31,0.4,0.4,0.2,,,\n")
+        decisions = self._load(text)
+        self.assertEqual(decisions["2014-11-28"]["budget"],
+                         {"510300": 0.4, "511010": 0.35, "518880": 0.25})
+        self.assertIsNone(decisions["2014-12-31"]["budget"])
+        led = run_formal(self.rets, self.dates, decisions)
+        rows = {r["date"]: r for r in led.rows}
+        for c in CODES:
+            self.assertAlmostEqual(rows["2015-01-05"]["effective_budget"][c],
+                                   decisions["2014-11-28"]["budget"][c], places=12)
+
+    def test_24_完全没有预算列时整表按缺省处理(self):
+        text = ("date,510300,511010,518880\n"
+                "2014-11-28,0.5,0.3,0.2\n")
+        decisions = self._load(text)
+        self.assertIsNone(decisions["2014-11-28"]["budget"])
 
 
 if __name__ == "__main__":
