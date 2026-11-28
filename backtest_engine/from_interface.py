@@ -79,7 +79,12 @@ def load_decisions(path):
     """读决策表（CSV，UTF-8）。
 
     必需列：date, 510300, 511010, 518880
-    可选列：budget_510300, budget_511010, budget_518880（缺省表示该期没有新预算）
+    可选列：budget_510300, budget_511010, budget_518880
+
+    预算列的写法是严格的（评审第 5 条）：
+      - 三列要么同时存在、要么同时不存在，只给其中一两列直接抛 InputError；
+      - 每一行要么三个预算都填、要么三个都空（空 = 该期没有新预算，沿用上一期），
+        只填一部分同样抛 InputError，绝不静默沿用旧预算。
     """
     decisions = {}
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -89,7 +94,12 @@ def load_decisions(path):
         if not need.issubset(fields):
             raise InputError(f"决策表缺少列 {sorted(need - fields)}，实际列 {sorted(fields)}")
         budget_cols = {f"budget_{c}" for c in CODES}
-        has_budget = budget_cols.issubset(fields)
+        present = budget_cols & fields
+        if present and present != budget_cols:
+            raise InputError(
+                "决策表的 budget_* 三列必须同时存在或同时不存在，"
+                f"实际只有 {sorted(present)}，缺 {sorted(budget_cols - present)}")
+        has_budget = present == budget_cols
         for row in reader:
             d = (row.get("date") or "").strip()
             if not d:
@@ -98,8 +108,14 @@ def load_decisions(path):
                 raise InputError(f"决策表日期重复：{d}")
             weights = {c: float(row[c]) for c in CODES}
             budget = None
-            if has_budget and all((row.get(f"budget_{c}") or "").strip() for c in CODES):
-                budget = {c: float(row[f"budget_{c}"]) for c in CODES}
+            if has_budget:
+                filled = [c for c in CODES if (row.get(f"budget_{c}") or "").strip()]
+                if filled and len(filled) != len(CODES):
+                    raise InputError(
+                        f"{d} 行的风险预算只填了 {filled}，"
+                        "三个 budget_* 必须同时填写或同时为空")
+                if len(filled) == len(CODES):
+                    budget = {c: float(row[f"budget_{c}"]) for c in CODES}
             decisions[d] = {"weights": weights, "budget": budget}
     return decisions
 
