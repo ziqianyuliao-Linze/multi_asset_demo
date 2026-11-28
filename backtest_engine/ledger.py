@@ -246,6 +246,9 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
     {"weights":..., "budget":..., "signal_date":...}}。
 
     warm_start: 建仓权重（暖启动）；给定时第一天开盘即持有该组合，不收建仓费。
+                mode="lots" 时按首个交易日收盘价整手建仓，剩余现金留作余额。
+    无 warm_start 且首期决策未给 budget 时，有效风险预算按三资产等权起步，
+    不会输出三个 0；某期决策给出 budget 后自该期起覆盖。
     bounds:     权重区间，默认 (0.0, 1.0)（主实验不设 5%–60% 限制）。
     signals:    信号日列表；给出时按信号期记录 fallback 状态（缺决策就沿用上期）。
 
@@ -295,13 +298,32 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
     shares = {c: 0.0 for c in CODES}
     if warm_start is not None:
         _check_weights(warm_start, (low, high), "暖启动权重")
-        value = {c: float(initial) * warm_start[c] for c in CODES}
-        cash = float(initial) - math.fsum(value.values())
-        current_weights = dict(warm_start)
+        if mode == "lots":
+            # 暖启动按首个交易日收盘价整手建仓：shares 必须与 value 一起初始化。
+            # 只给 value 不给 shares 时，第一天 value 会被 shares（全 0）重算成 0，
+            # cash 也被减成 0，成交前净值为 0 直接抛错（评审第 2 条）。
+            px0 = prices[dates[0]]
+            for c in CODES:
+                if c not in px0:
+                    raise InputError(f"暖启动建仓缺少 {dates[0]} 的 {c} 价格")
+            shares = {c: float(lots_for(float(initial) * warm_start[c], px0[c], lot))
+                      for c in CODES}
+            value = {c: shares[c] * px0[c] for c in CODES}
+            cash = float(initial) - math.fsum(value.values())
+            if cash < -1e-9:
+                raise InputError("暖启动整手建仓超出初始资金，检查价格与建仓权重")
+            # 取整后剩余的现金不计入权重，与后续每一天的口径一致。
+            current_weights = {c: value[c] / float(initial) for c in CODES}
+        else:
+            value = {c: float(initial) * warm_start[c] for c in CODES}
+            cash = float(initial) - math.fsum(value.values())
+            current_weights = dict(warm_start)
         effective_budget = dict(warm_start)
     else:
         current_weights = {c: 0.0 for c in CODES}
-        effective_budget = {c: 0.0 for c in CODES}
+        # 没有暖启动持仓时，风险预算同样不能从三个 0 起步（评审第 3 条）：
+        # 首期决策没给 budget 就按等权预算生效，之后某期给出 budget 再覆盖。
+        effective_budget = dict(WARM_START_WEIGHTS)
 
     prev_nav = float(initial)
     applied_any = False
@@ -502,9 +524,12 @@ def summarize_formal(led, start=FORMAL_START, risk_free=RISK_FREE_ANNUAL):
     mdd = _max_drawdown(navs)
 
     months = {}
-    for r in rows:
+    # 首月胜率同样要按归一化口径算（评审第 4 条）：start 日只能用
+    # rets[0] = 当日期末净值 / 成交前净值 − 1，不能用 r["net_return"]，
+    # 后者 = 期末净值 / 期初净值 − 1，包含 start 日成交前的市场收益。
+    for r, ret in zip(rows, rets):
         month = r["date"][:7]
-        months[month] = months.get(month, 1.0) * (1.0 + r["net_return"])
+        months[month] = months.get(month, 1.0) * (1.0 + ret)
     wins = sum(1 for v in months.values() if v > 1.0)
 
     last_w = rows[-1]["actual_weights"]
