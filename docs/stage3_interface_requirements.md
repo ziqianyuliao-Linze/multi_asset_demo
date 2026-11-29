@@ -135,3 +135,34 @@ DeepSeek 超时/限流	1号重试至多2次；仍失败则 fallback，沿用上�
 组别开关错误	立即停跑，检查 feedback 字段	写明错用了哪组字段
 命名规则： stage3-20261129-0930-A（阶段-日期-时间-组别）。同组重跑时间不同即为新 ID。
 日志与结果： 日志只追加不覆盖；results 仅按整组进行整体替换。
+五、决策入口与 state_context 组装（5 号）
+
+5.1 入口函数
+
+    def generate_dual_decision(market_data, group, feedback, state_context=None) -> tuple[dict, dict]
+
+原 generate_decision 保留，作为单层对照路径；state_context 为 None 时内部退回单层逻辑，保证与旧结果可比。
+
+5.2 state_context 结构
+
+独立入参，不并入 market_data：
+
+    {
+      "as_of_date": "2026-11-29",
+      "strategic": {"status": "ok", "data_quality": {"missing": [], "source": "统计局"}, "evidence": []}
+      "tactical":  {"status": "partial", "evidence": []}
+    }
+
+status 取值 ok / partial / missing；evidence 每条含 name、value、unit、observation_date、available_date、source。context 由 5 号组装，模型侧只读不写入,data_quality 不复用 MarketDataInput 的校验字段，逐指标记录实际发布日期与可用状态。。
+
+5.3 返回与 metadata
+
+返回 (decision, metadata)。decision 八字段与 market_state 枚举保持不变；metadata 至少含 decision_path（dual / single / fallback）与 state_context_hash，其余字段待 1 号确认。
+
+5.4 run_log 追加字段
+
+model、prompt 版本或哈希、state_context 来源与哈希、decision_path、fallback 原因。
+
+5.5 对照组
+
+D 组做双层对照时单列 D0 组，输出 decisions_D0.csv，避免覆盖 decisions_D.csv 的固定列名。
