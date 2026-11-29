@@ -24,6 +24,7 @@ from interfaces.data_schema import (
     validate_date,
     is_finite_number,
 )
+from llm_decision.dual_state import prepare_state_context
 
 
 # ==================================================
@@ -310,6 +311,7 @@ def build_model_input(
     market_data: dict,
     group: str,
     feedback: dict | None = None,
+    state_context: dict | None = None,
 ) -> dict:
     """
     Build the final input passed to the LLM.
@@ -341,6 +343,12 @@ def build_model_input(
         )
         if key in quality
     }
+
+    if state_context is not None:
+        model_input["state_context"] = prepare_state_context(
+            state_context,
+            expected_date=market_data["as_of_date"],
+        )
 
     if group == "A":
 

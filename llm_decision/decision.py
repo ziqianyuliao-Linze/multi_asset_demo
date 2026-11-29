@@ -40,6 +40,7 @@ class LLMDecisionEngine:
         market_data: dict,
         group: str,
         feedback: dict | None = None,
+        state_context: dict | None = None,
     ) -> tuple[dict, dict]:
 
         # Step 1: Build authorized model input.
@@ -47,6 +48,7 @@ class LLMDecisionEngine:
             market_data=market_data,
             group=group,
             feedback=feedback,
+            state_context=state_context,
         )
 
         # Step 2: Call DeepSeek.
@@ -78,6 +80,7 @@ def generate_decision(
     market_data: dict,
     group: str,
     feedback: dict | None = None,
+    state_context: dict | None = None,
 ) -> tuple[dict, dict]:
     """
     Generate one validated LLM risk-budget decision.
@@ -93,6 +96,7 @@ def generate_decision(
         market_data=market_data,
         group=group,
         feedback=feedback,
+        state_context=state_context,
     )
 
 
