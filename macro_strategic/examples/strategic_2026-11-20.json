@@ -1,0 +1,135 @@
+{
+  "as_of_date": "2026-11-20",
+  "state_context": {
+    "strategic": {
+      "status": "ok",
+      "evidence": [
+        {
+          "name": "pmi",
+          "value": 49.3,
+          "unit": "index",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-02",
+          "source": "official"
+        },
+        {
+          "name": "cpi_yoy",
+          "value": 0.7,
+          "unit": "percent",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-09",
+          "source": "official"
+        },
+        {
+          "name": "ppi_yoy",
+          "value": 5.7,
+          "unit": "percent",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-09",
+          "source": "official"
+        },
+        {
+          "name": "industrial_yoy",
+          "value": 4.8,
+          "unit": "percent",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-16",
+          "source": "official"
+        },
+        {
+          "name": "retail_yoy",
+          "value": 0.4,
+          "unit": "percent",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-16",
+          "source": "official"
+        },
+        {
+          "name": "gdp_yoy",
+          "value": 4.6,
+          "unit": "percent",
+          "observation_date": "2026-09-30",
+          "available_date": "2026-10-20",
+          "source": "official"
+        },
+        {
+          "name": "m2_yoy",
+          "value": 7.1,
+          "unit": "percent",
+          "observation_date": "2026-10-31",
+          "available_date": "2026-11-16",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y",
+          "value": 3.0,
+          "unit": "percent",
+          "observation_date": "2026-11-20",
+          "available_date": "2026-11-20",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m",
+          "value": 1.4,
+          "unit": "percent",
+          "observation_date": "2026-11-20",
+          "available_date": "2026-11-20",
+          "source": "official"
+        },
+        {
+          "name": "fdr007",
+          "value": 1.37,
+          "unit": "percent",
+          "observation_date": "2026-11-20",
+          "available_date": "2026-11-20",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y_chg_12m",
+          "value": 0.0,
+          "unit": "bp",
+          "observation_date": "2026-11-20",
+          "available_date": "2026-11-20",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m_chg_60d",
+          "value": -3.0,
+          "unit": "bp",
+          "observation_date": "2026-11-20",
+          "available_date": "2026-11-20",
+          "source": "official"
+        },
+        {
+          "name": "m2_gdp_ratio",
+          "value": 2.4649,
+          "unit": "ratio",
+          "observation_date": "2026-09-30",
+          "available_date": "2026-10-20",
+          "source": "official"
+        }
+      ]
+    }
+  },
+  "macro_data_quality": {
+    "release_date": "2026-11-20",
+    "evidence_count": 13,
+    "missing": [],
+    "stale": [
+      "sf_flow_12m_yoy"
+    ],
+    "status": "ok",
+    "source": "国家统计局/中国人民银行/中国货币网（经 AKShare 镜像取数，原始快照见 data/raw）",
+    "fallback_rule": [
+      "m2_gdp_ratio",
+      "m2_yoy"
+    ],
+    "verified_actual": [
+      "cpi_yoy",
+      "gdp_yoy",
+      "industrial_yoy",
+      "ppi_yoy",
+      "retail_yoy"
+    ]
+  }
+}
