@@ -50,13 +50,13 @@ docs/第一阶段最《实验设计方案》.docx（附录 B 管账本字段）
 2.1 1 号（模型决策）输入
 字段	类型	示例	约束
 as_of_date	string	2026-10-30	必须等于当月最后一个共同交易日
-decision_status	string	ok / fallback	区分正常决策与回退
+decision_status      string   ok / insufficient_data                   只取 ok / insufficient_data，不用 fallback
 market_state	string	risk_elevated	枚举：normal、risk_elevated、risk_transition、uncertain
-risk_budget	object	{"510300":0.4,"511010":0.35,"518880":0.25}	三项>0且和=1；非资金权重
+risk_budget          object   {"510300":0.4,"511010":0.35,"518880":0.25}  三项>0且和=1；非资金权重；数据不足时为 null
 confidence	float	0.62	0—1
 decision_summary	string	股债性价比回落，压低权益预算	<200字
 key_evidence	array	["沪深300 20日 -3.1%","股债相关性升至 0.6"]	每条须能回溯至输入
-failure_assumption	string	模型不可用时沿用上期预算	fallback时必填
+failure_assumption   string   模型不可用时沿用上期预算                  数据不足或回退时填写
 附带要求：
 
 A—D 四份决策表 decisions_A.csv 至 decisions_D.csv。列名固定：date,510300,511010,518880,budget_510300,budget_511010,budget_518880。预算三列必须同时填或同时空。
@@ -64,6 +64,7 @@ A—D 四份决策表 decisions_A.csv 至 decisions_D.csv。列名固定：date,
 提供 Prompt 文件路径与版本号（或哈希）。
 
 提供日志样例（输入 JSON、原始回复、解析后 JSON）。A—D 的差异仅限 feedback 字段，严禁将组别标签写入 Prompt。
+fallback 不属于 decision_status 的取值，也不是模型输出。回退情况记录在 run_log 的 fallback_used、fallback_action、fallback_reason 三个字段，见 5.4。
 
 2.2 2 号（宏观数据）输入
 字段	类型	示例	约束
@@ -81,17 +82,13 @@ data_quality	object	{"missing":[],"source":"统计局"}	缺失即标注，禁止
 交付文件： data/macro_state_stage3.csv（含 date、macro_state、各指标、release_date）。参照 data_processing/examples 格式，每日输出一份 MarketDataInput JSON。
 
 2.3 3 号（基准策略）输入
-字段	类型	示例	约束
-as_of_date	string	2026-10-30	与 1 号同一信号日
-market_state	string	risk_transition	必须使用 data_schema 中的 4 个状态值
-state_evidence	object	{"trend_20d":-0.03,"vol_60d":0.18,"corr_60d":0.61}	供 1 号引用，不新增字段
-交付要求：
+3 号的市场状态通过 state_context.tactical 接入，字段只有 status 与 evidence 两个：
 
-三份基准权重表：baseline_equal.csv、baseline_minvar.csv、baseline_riskparity.csv。列名仅限：date,510300,511010,518880，无预算列。
+    "tactical": {"status": "partial", "evidence": [...]}
 
-每份表配 results/baseline_*_nav.csv 与 results/baseline_*_summary.json。
+status 取 ok / partial / missing；ok 与 partial 必须至少含一条有效 evidence，完全无证据时才写 missing 加空数组。evidence 每条含 name、value、unit、observation_date、available_date、source。
 
-统一参数：250日窗口、月度调仓、双边 0.03%、100万本金，权重 0—1 且和为 1。
+原来的 market_state 加 state_evidence 结构作废，不再出现在接口定义里。3 号的六类标签只写进回测记录与分组统计，不进入模型 Prompt。
 
 2.4 4 号（风险反馈）输入
 字段	A组	B组	C组	D组
