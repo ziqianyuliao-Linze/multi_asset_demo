@@ -1,5 +1,11 @@
 """状态条件下的风险画像（4 号，第三阶段）。
 
+术语区分（重要）：
+  rule_state_label    本模块产出的规则占位标签（组合 60 日波动的历史分位切三档），
+                      属于 4 号内部口径，用于在 3 号正式标签就绪前先跑通链路；
+  market_state_label  3 号正式市场状态标签（趋势/波动/相关性综合判定），
+                      一经提供即替换 rule_state_label，二者不得混用、不可同名。
+
 回答一个问题：处在某个状态时，组合的风险指标通常是什么水平。
 只读现有收益矩阵，不进入模型输入，不改 A—D 反馈字段。
 
@@ -14,6 +20,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 
 ASSETS = ("stock", "bond", "gold")
 STATE_ORDER = ("low_vol", "mid_vol", "high_vol")
+LABEL_KIND = "rule_state_label"      # 4 号占位口径；3 号正式标签记作 market_state_label
 
 
 def _portfolio_series(records, weights) -> List[Tuple[str, float]]:
