@@ -20,6 +20,7 @@ def build_user_payload(
     schema_input: dict,
     group: str,
     feedback: dict | None = None,
+    state_context: dict | None = None,
 ) -> dict:
     """Build the group-authorized JSON payload sent to the model."""
 
@@ -27,6 +28,7 @@ def build_user_payload(
         market_data=schema_input,
         group=group,
         feedback=feedback,
+        state_context=state_context,
     )
 
 
