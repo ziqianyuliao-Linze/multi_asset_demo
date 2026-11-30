@@ -111,10 +111,13 @@ class StateEventTests(unittest.TestCase):
 
 
 class StateProfileTests(unittest.TestCase):
-    def test_rule_labels_cover_all_rows_after_window(self):
-        records = synthetic_records()
-        labels = sp.rule_state_labels(records, [1 / 3] * 3, window=60)
-        self.assertEqual(len(labels), len(records) - 59)
+    def test_rule_labels_cover_rows_after_warmup(self):
+        records = synthetic_records(600)
+        labels = sp.rule_state_labels(records, [1 / 3] * 3, window=60, min_history=120)
+        self.assertEqual(len(labels), len(records) - 59 - 119)
+        # 历史不足时不应打标签
+        short = sp.rule_state_labels(records[:150], [1 / 3] * 3, window=60, min_history=120)
+        self.assertEqual(short, [])
         self.assertTrue({label for _, label in labels} <= set(sp.STATE_ORDER))
 
     def test_smoothing_reduces_switches(self):

@@ -39,11 +39,15 @@ def _rolling_vol(series: List[Tuple[str, float]], window: int) -> List[Tuple[str
 
 
 def rule_state_labels(records, weights, window: int = 60,
-                      low: float = 1 / 3, high: float = 2 / 3) -> List[Tuple[str, str]]:
+                      low: float = 1 / 3, high: float = 2 / 3,
+                      min_history: int = 120) -> List[Tuple[str, str]]:
     """规则版状态标签（占位，等 3 号正式接口）。
 
     用组合 60 日年化波动的**历史分位**切三档，分位只用当日及以前的数据，
     因此不会引入未来信息。三档：low_vol / mid_vol / high_vol。
+
+    历史不足 min_history 个波动观测时不打标签（避免开头几天因样本过少被误判为
+    高波动），返回的标签起点会比收益序列晚 window-1+min_history 个交易日。
     """
     series = _portfolio_series(records, weights)
     vols = _rolling_vol(series, window)
@@ -51,6 +55,8 @@ def rule_state_labels(records, weights, window: int = 60,
     history: List[float] = []
     for day, vol in vols:
         history.append(vol)
+        if len(history) < min_history:
+            continue
         ordered = sorted(history)
         rank = sum(1 for v in ordered if v <= vol) / len(ordered)
         label = "low_vol" if rank <= low else ("high_vol" if rank >= high else "mid_vol")
