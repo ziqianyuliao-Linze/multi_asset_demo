@@ -21,6 +21,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from llm_decision.dual_state import (
+    prepare_state_context,
+    summarize_state_context,
+)
+
 
 # ==================================================
 # 1. Default log configuration
@@ -67,6 +72,7 @@ def build_log_record(
     decision: dict | None,
     metadata: dict | None = None,
     fallback_result: dict | None = None,
+    state_context: dict | None = None,
 ) -> dict:
     """
     Construct one decision log record.
@@ -127,8 +133,17 @@ def build_log_record(
     )
 
     input_summary = build_input_summary(market_data)
+    state_context_summary = None
+    if state_context is not None:
+        prepared_context = prepare_state_context(
+            state_context,
+            expected_date=market_data.get("as_of_date"),
+        )
+        state_context_summary = summarize_state_context(
+            prepared_context
+        )
 
-    return {
+    record = {
         "timestamp": datetime.now(
             timezone.utc
         ).isoformat(),
@@ -175,6 +190,11 @@ def build_log_record(
             "target_weights": target_weights,
         },
     }
+
+    if state_context_summary is not None:
+        record["state_context"] = state_context_summary
+
+    return record
 
 
 # ==================================================
@@ -234,6 +254,7 @@ def log_decision(
     metadata: dict | None = None,
     fallback_result: dict | None = None,
     log_file: str | Path | None = None,
+    state_context: dict | None = None,
 ) -> Path:
     """
     Build and save a complete decision log.
@@ -245,6 +266,7 @@ def log_decision(
         decision=decision,
         metadata=metadata,
         fallback_result=fallback_result,
+        state_context=state_context,
     )
 
     return write_decision_log(

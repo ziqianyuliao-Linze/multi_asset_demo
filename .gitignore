@@ -36,3 +36,4 @@ tests/offline_test_report.json
 
 # 集成测试运行产物
 risk_test_runs/
+/risk_metrics/risk_runs
