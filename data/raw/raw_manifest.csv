@@ -1,0 +1,13 @@
+﻿file,api,kwargs,rows,cols,fetched_at,sha256,note,status
+pmi.csv,macro_china_pmi,{},226,月份|制造业-指数|制造业-同比增长|非制造业-指数|非制造业-同比增长,2026-11-29 23:22:39,e10dcba6ebcba57100bcc55be7c1a7df06d526d0fb004b2fd2fe35ae425e3b07,制造业/非制造业 PMI 月度,ok
+cpi.csv,macro_china_cpi,{},226,月份|全国-当月|全国-同比增长|全国-环比增长|全国-累计|城市-当月|城市-同比增长|城市-环比增长|城市-累计|农村-当月|农村-同比增长|农村-环比增长|农村-累计,2026-11-29 23:22:39,322a71d36c80137d72dbb15160a492273ea5271ad11543c07ed5dc0c5818757f,CPI 月度（同比/环比/当月指数）,ok
+ppi.csv,macro_china_ppi,{},250,月份|当月|当月同比增长|累计,2026-11-29 23:22:39,099f90256e45ddefa922eabccbf44129399469f361bd49e7f068d7a479587c06,PPI 月度（当月指数/同比/累计）,ok
+industrial.csv,macro_china_industrial_value_added,{},207,月份|同比增长|累计增长|发布时间,2026-11-29 23:22:40,981a794598e1c72162826738d5bceec7b3d4e01f1b6e6d43442a043ea7c42b4d,规上工业增加值月度同比,ok
+retail.csv,macro_china_consumer_goods_retail,{},211,月份|当月|同比增长|环比增长|累计|累计-同比增长,2026-11-29 23:22:40,0179d396e01c6961683359e44fda87a2fb14c12f412928239a6762fbe725e5c1,社会消费品零售总额月度,ok
+fai.csv,macro_china_fixed_asset_investment,{},163,月份|当月|同比增长|环比增长|自年初累计,2026-11-29 23:22:40,53b78f77046835a0d1cc2d970cb4dc50bd5b63bbac696631b0a06b8ecd317ab0,固定资产投资月度,ok
+gdp.csv,macro_china_gdp,{},83,季度|国内生产总值-绝对值|国内生产总值-同比增长|第一产业-绝对值|第一产业-同比增长|第二产业-绝对值|第二产业-同比增长|第三产业-绝对值|第三产业-同比增长,2026-11-29 23:22:41,928562490831d820e3072d364254cb4db7a6d8588572e6e1b2ab3e5c235f2b5a,GDP 季度累计,ok
+m2.csv,macro_china_money_supply_em,{},226,月份|货币和准货币(M2)-数量(亿元)|货币和准货币(M2)-同比增长|货币和准货币(M2)-环比增长|货币(M1)-数量(亿元)|货币(M1)-同比增长|货币(M1)-环比增长|流通中的现金(M0)-数量(亿元)|流通中的现金(M0)-同比增长|流通中的现金(M0)-环比增长,2026-11-29 23:22:41,b180620ddde0230fd2b38bc381c1d2e12584cbf74366dec57a78d2fe75639618,货币供应量月度,ok
+social_financing.csv,macro_china_social_financing,{},136,月份|社会融资规模增量|其中-人民币贷款|其中-委托贷款外币贷款|其中-委托贷款|其中-信托贷款|其中-未贴现银行承兑汇票|其中-企业债券|其中-非金融企业境内股票融资,2026-11-29 23:22:41,a79d04f3b132be4054869c12185198bb6080158e7d1b88372f5bd1c3cdb917ad,社会融资规模增量月度,ok
+lpr.csv,interest_rate_lpr_em,{},1578,日期|1年期LPR|5年期以上LPR|短期贷款利率|中长期贷款利率,2026-11-29 23:22:42,35eeb008f75eedae8edfd01e733938bec142ae3561e29d9bb37ff0308bae87f9,贷款市场报价利率（变动日序列）,ok
+shibor.csv,interest_rate_interbank_em,"{'market': '上海银行同业拆借市场', 'symbol': 'Shibor人民币', 'indicator': '3月'}",5030,报告日|利率|涨跌,2026-11-29 23:22:44,33d04da4a19aeb67a97d973a5b0037062701e0339b3ba77da7bc35b435a64a2b,SHIBOR 3M 日频（东财银行间）,ok
+fdr007.csv,interest_rate_repo_query_cm,{'symbol': 'FDR007'},249,date|FDR001|FDR007|FDR014,2026-11-29 23:22:48,88aa663eae6a414a78d299fca159bf42dd62d332c52179852dc3d9d881cf43e3,银银间回购定盘利率 FDR007,ok
