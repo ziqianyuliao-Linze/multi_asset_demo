@@ -1,0 +1,52 @@
+{
+  "as_of_date": "2026-10-30",
+  "strategic": {
+    "status": "missing",
+    "evidence": []
+  },
+  "tactical": {
+    "status": "ok",
+    "evidence": [
+      {
+        "name": "mom_60d",
+        "value": -0.117264,
+        "unit": "ratio",
+        "observation_date": "2026-10-30",
+        "available_date": "2026-10-30",
+        "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+      },
+      {
+        "name": "ma_gap_120d",
+        "value": -0.133276,
+        "unit": "ratio",
+        "observation_date": "2026-10-30",
+        "available_date": "2026-10-30",
+        "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+      },
+      {
+        "name": "vol_20d_ann",
+        "value": 0.143265,
+        "unit": "ratio",
+        "observation_date": "2026-10-30",
+        "available_date": "2026-10-30",
+        "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+      },
+      {
+        "name": "corr_60d_stock_bond",
+        "value": 0.14197,
+        "unit": "ratio",
+        "observation_date": "2026-10-30",
+        "available_date": "2026-10-30",
+        "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+      },
+      {
+        "name": "corr_60d_stock_gold",
+        "value": 0.402604,
+        "unit": "ratio",
+        "observation_date": "2026-10-30",
+        "available_date": "2026-10-30",
+        "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+      }
+    ]
+  }
+}
