@@ -20,7 +20,6 @@ from interfaces.data_schema import validate_date
 LAYERS = ("strategic", "tactical")
 STATUSES = ("ok", "partial", "missing")
 UNITS = ("percent", "index", "ratio", "bp")
-SOURCES = ("official", "media", "synthetic")
 EVIDENCE_FIELDS = {
     "name",
     "value",
@@ -103,8 +102,13 @@ def validate_state_context(
                 problems.append(f"{tag}.value must be finite")
             if item["unit"] not in UNITS:
                 problems.append(f"{tag}.unit must be one of {UNITS}")
-            if item["source"] not in SOURCES:
-                problems.append(f"{tag}.source must be one of {SOURCES}")
+            if (
+                not isinstance(item["source"], str)
+                or not item["source"].strip()
+            ):
+                problems.append(
+                    f"{tag}.source must be a non-empty provenance string"
+                )
 
             observation_date = item["observation_date"]
             available_date = item["available_date"]

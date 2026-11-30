@@ -110,6 +110,29 @@ class DualStateValidationTests(unittest.TestCase):
         ]
         self.assertTrue(validate_state_context(context, "2026-11-20"))
 
+    def test_traceable_file_source_is_accepted(self):
+        context = sample_context()
+        context["tactical"]["evidence"][0]["source"] = (
+            "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        )
+        self.assertEqual(
+            validate_state_context(context, "2026-11-20"),
+            [],
+        )
+
+    def test_blank_source_is_rejected(self):
+        context = sample_context()
+        context["tactical"]["evidence"][0]["source"] = "  "
+        self.assertTrue(
+            any(
+                "non-empty provenance string" in problem
+                for problem in validate_state_context(
+                    context,
+                    "2026-11-20",
+                )
+            )
+        )
+
 
 class DualStateIntegrationTests(unittest.TestCase):
     def setUp(self):

@@ -12,7 +12,11 @@ from interfaces.data_schema import ModelInput
 StateLayerName = Literal["strategic", "tactical"]
 StateDataStatus = Literal["ok", "partial", "missing"]
 EvidenceUnit = Literal["percent", "index", "ratio", "bp"]
-EvidenceSource = Literal["official", "media", "synthetic"]
+# Provenance is intentionally an open non-empty string.  Besides the common
+# labels (official/media/synthetic), upstream modules may provide a traceable
+# file path plus content hash, for example
+# ``data/unified_returns.xlsx#sha256:...``.
+EvidenceSource = str
 
 
 class StateEvidence(TypedDict):
