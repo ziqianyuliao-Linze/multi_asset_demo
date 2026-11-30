@@ -1,11 +1,15 @@
 """战术层（tactical）证据的接口与鲁棒性测试。"""
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from baseline_strategies.market_state import state_indicators as si
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from baseline_strategies import state_indicators as si
 
 AS_OF = "2026-10-30"
 COLS = [si.STOCK, si.BOND, si.GOLD]

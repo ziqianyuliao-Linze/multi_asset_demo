@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from data_processing.data_interface import (get_returns_window,
                                             month_end_signal_dates,
@@ -41,7 +41,7 @@ STOCK, BOND, GOLD = "510300", "511010", "518880"
 
 def data_source_tag(path=None) -> str:
     """数据来源标记：文件路径 + sha256 前 12 位，便于复核同一份矩阵。"""
-    p = Path(path) if path else Path(__file__).resolve().parents[2] / SOURCE_PATH
+    p = Path(path) if path else Path(__file__).resolve().parents[1] / SOURCE_PATH
     digest = hashlib.sha256(p.read_bytes()).hexdigest()[:12]
     return f"{SOURCE_PATH}#sha256:{digest}"
 
