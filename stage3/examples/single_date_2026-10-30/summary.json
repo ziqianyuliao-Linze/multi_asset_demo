@@ -1,0 +1,28 @@
+{
+  "mode": "offline_mock",
+  "api_called": false,
+  "paid_api_cost": 0,
+  "signal_date": "2026-10-30",
+  "trade_date": "2026-11-02",
+  "risk_change_base_date": "2025-10-20",
+  "matrix_path": "data/unified_returns.xlsx",
+  "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+  "matrix_rows": 3236,
+  "cost_rate_one_way": 0.0003,
+  "groups": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "state_context_hash": "f434ad0b8b7f50dcd4b5001c707e892cce1909246b75b0dd44f322b25cc77ce4",
+  "covariance_shrinkage": 0.0,
+  "all_groups_completed": true,
+  "all_decisions_applied": true,
+  "output_sha256": {
+    "group_A.json": "270ebe614abe4d93fde63bb78fb8d9b722a88a658c89de000dcdeffb8038405a",
+    "group_B.json": "629f4c92902896f0613ac7f9f83528cd834c6a35def28d57ccb776dc48e7fc50",
+    "group_C.json": "200657a229879492b68126d0289f3571c41c5f8a1d78d3edd3b53f7a1ccf28b0",
+    "group_D.json": "20d1ac35cb75a92c5091e28b594984dda1c9e2c404baae63965aeac6fe629b3c"
+  }
+}
