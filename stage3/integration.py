@@ -34,6 +34,8 @@ from .mock_decision import mock_generate_decision
 
 
 GROUPS = "ABCD"
+OFFLINE_MODE = "offline"
+LIVE_MODE = "live"
 DEFAULT_SIGNAL_DATE = "2026-10-30"
 DEFAULT_PREVIOUS_WEIGHTS = {
     "A": {"510300": 1 / 3, "511010": 1 / 3, "518880": 1 / 3},
@@ -41,6 +43,27 @@ DEFAULT_PREVIOUS_WEIGHTS = {
     "C": {"510300": 0.30, "511010": 0.50, "518880": 0.20},
     "D": {"510300": 0.25, "511010": 0.45, "518880": 0.30},
 }
+
+
+def select_decision_provider(mode, decision_provider=None, allow_live_api=False):
+    """Select a provider without importing the live client in offline mode.
+
+    Live mode is intentionally double-gated: callers must select ``live`` and
+    explicitly set ``allow_live_api=True``.  Merely importing or running the
+    stage-three entry points can therefore never create a paid request.
+    """
+
+    if mode not in {OFFLINE_MODE, LIVE_MODE}:
+        raise ValueError("mode must be offline or live")
+    if mode == OFFLINE_MODE:
+        return decision_provider or mock_generate_decision
+    if not allow_live_api:
+        raise ValueError("live mode requires allow_live_api=True")
+    if decision_provider is not None:
+        return decision_provider
+    from llm_decision.decision import generate_decision
+
+    return generate_decision
 
 
 def _sha256(path: Path) -> str:
@@ -121,7 +144,9 @@ def run_single_date(
     signal_date: str = DEFAULT_SIGNAL_DATE,
     output_dir: str | Path | None = None,
     matrix_path: str | Path | None = None,
-    decision_provider=mock_generate_decision,
+    decision_provider=None,
+    mode: str = OFFLINE_MODE,
+    allow_live_api: bool = False,
 ):
     """Run and optionally persist one complete offline A-D experiment.
 
@@ -130,6 +155,7 @@ def run_single_date(
     call shape and return ``(decision, metadata)``.
     """
 
+    provider = select_decision_provider(mode, decision_provider, allow_live_api)
     root = Path(__file__).resolve().parents[1]
     matrix = Path(matrix_path) if matrix_path else root / "data" / "unified_returns.xlsx"
     matrix = matrix.resolve()
@@ -190,7 +216,7 @@ def run_single_date(
         if actual_feedback_keys != _feedback_keys(group):
             raise ValueError(f"{group} feedback isolation failed")
 
-        decision, metadata = decision_provider(
+        decision, metadata = provider(
             market_data,
             group,
             feedback=feedback,
@@ -198,7 +224,7 @@ def run_single_date(
         )
         if not validate_decision_output(decision, signal_date):
             raise ValueError(f"{group} decision provider returned invalid output")
-        if metadata.get("api_called") is not False:
+        if mode == OFFLINE_MODE and metadata.get("api_called") is not False:
             raise ValueError("offline integration requires api_called=False")
 
         current_weights = closing_weights(history[-1], daily_returns)
@@ -232,8 +258,8 @@ def run_single_date(
 
         record = {
             "run_id": f"stage3-{signal_date.replace('-', '')}-{group}-offline",
-            "mode": "offline_mock",
-            "api_called": False,
+            "mode": "offline_mock" if mode == OFFLINE_MODE else "live",
+            "api_called": mode == LIVE_MODE,
             "group": group,
             "signal_date": signal_date,
             "trade_date": trade_date,
@@ -269,9 +295,9 @@ def run_single_date(
         group_records[group] = record
 
     summary = {
-        "mode": "offline_mock",
-        "api_called": False,
-        "paid_api_cost": 0,
+        "mode": "offline_mock" if mode == OFFLINE_MODE else "live",
+        "api_called": mode == LIVE_MODE,
+        "paid_api_cost": 0 if mode == OFFLINE_MODE else None,
         "signal_date": signal_date,
         "trade_date": trade_date,
         "risk_change_base_date": base_date,

@@ -1,0 +1,41 @@
+{
+  "mode": "offline",
+  "api_called": false,
+  "paid_api_cost": 0,
+  "matrix_path": "data/unified_returns.xlsx",
+  "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+  "matrix_rows": 3236,
+  "cost_rate_one_way": 0.0003,
+  "signal_dates": [
+    "2026-08-31",
+    "2026-09-30",
+    "2026-10-30"
+  ],
+  "cycles": 3,
+  "groups": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "decisions": 12,
+  "fallback_events": 0,
+  "all_no_lookahead": true,
+  "carry_forward_ok": true,
+  "feedback_isolation_ok": true,
+  "output_sha256": {
+    "run_log.jsonl": "c4c2361fd662ed81ebab4d9a0f6741f369c29acb7f7c4a925eb72f8994f3bbed",
+    "cycle_1_2026-08-31_A.json": "d392f094e15d64d44322eb697a8aaa5d173f0cbe94df3b8e7952ccf908bb1566",
+    "cycle_1_2026-08-31_B.json": "a0b1fda7e243750a737915394c14ccd773d3f67a73692f5465a7142bf1f9b4fe",
+    "cycle_1_2026-08-31_C.json": "cf50bf659c3d5da8054b55241066a8e6d42f3e7f0e2f9464a8af42b544c64c69",
+    "cycle_1_2026-08-31_D.json": "55b4e6a83b8b521e547fdcdd7980e5e0b77be22a8aaa3efd47257d7566eb7579",
+    "cycle_2_2026-09-30_A.json": "49b7450a80e7894abb642218ea5e1ffe6d7bfd0112e4acea47189f52f1b0f038",
+    "cycle_2_2026-09-30_B.json": "fa18ee0d967e3b6a138e17d8c365734d258b18bd2a75b6432e6c3b3137482fbf",
+    "cycle_2_2026-09-30_C.json": "db6d029971b5a9477432498329e47177c02cbbbee3acdd3bbc8fe24a98c01cf8",
+    "cycle_2_2026-09-30_D.json": "58ef948cc93aec3a739dd42c2b6a7676b396e071fc07965cbaa0d7fd3a4d04df",
+    "cycle_3_2026-10-30_A.json": "aeb7040a9f1eaa3aa3cf44646b836a8490390ed7bc58a98f059e81ce8ca839cd",
+    "cycle_3_2026-10-30_B.json": "bc555aae246e60c587dea5ec64a4459fc3f3ad1f7a8420e45b42d31cb8f72af3",
+    "cycle_3_2026-10-30_C.json": "9719d46ffd8bcfe523600457a9db52aef7e3e8daad902f5d4f4169e408484cb7",
+    "cycle_3_2026-10-30_D.json": "923418c205865ec3317bef0c65816a27ca4463e8e5ffec181242df2ab3ee2729"
+  }
+}

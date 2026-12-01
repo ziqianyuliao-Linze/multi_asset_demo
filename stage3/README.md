@@ -12,6 +12,14 @@
 默认入口不会导入或调用 DeepSeek 客户端，只有调用方显式传入其他
 `decision_provider` 才可能改变这一行为。
 
+## Offline 与 Live 模式
+
+- `offline` 是所有入口的默认模式，只使用本地模拟决策，要求元数据明确记录
+  `api_called=false`；
+- `live` 不会被隐式启用，必须同时指定 `--mode live` 和
+  `--allow-live-api` 才会延迟导入真实 `generate_decision`；
+- 测试、导入模块以及普通离线命令均不会读取密钥或创建网络请求。
+
 ## 运行
 
 ```powershell
@@ -19,6 +27,19 @@ python -m stage3.run_ad_matrix \
   --signal-date 2026-10-30 \
   --out stage3/out/single_date
 ```
+
+连续三个月的默认离线闭环：
+
+```powershell
+python -m stage3.run_multiperiod \
+  --signals 2026-08-31,2026-09-30,2026-10-30 \
+  --out stage3/out/multiperiod
+```
+
+连续运行器为A—D四组分别维护独立的调仓计划、实际持仓、净值和有效风险预算。
+每个信号日的反馈只读取该组截至当日的账本历史；通过的决策在下一共同交易日
+执行，并自然进入下一期风险反馈。模型异常、无效八字段或权重求解失败时不交易，
+账本明确记录 `hold_previous`，沿用上期实际持仓和有效预算。
 
 输出包括 `summary.json` 和 `group_A.json` 至 `group_D.json`。每组记录均包含：
 
@@ -39,3 +60,6 @@ python -m stage3.run_ad_matrix \
 - 交易费率沿用回测引擎冻结值0.0003。
 
 这些结果只证明系统链路和分组隔离有效，不是正式DeepSeek实验结果，也不构成投资建议。
+
+`examples/multiperiod_3m_2026/` 保存2026年8月至10月三个连续月度周期的离线结果，
+包含12份组期记录、追加式运行日志和汇总文件。
