@@ -185,6 +185,8 @@ def run_multiperiod(
                 if proposal["status"] != "proposal":
                     raise ValueError("risk-budget solver did not converge")
             except Exception as error:
+                if mode == LIVE_MODE:
+                    raise
                 failure_reason = f"{type(error).__name__}: {error}"
 
             fallback = resolve_fallback(
