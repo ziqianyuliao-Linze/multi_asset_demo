@@ -1,0 +1,550 @@
+{
+ "matrix": {
+  "rows": 3236,
+  "start": "2013-07-30",
+  "end": "2026-11-20",
+  "sha256_12": "c8ae2dad3039",
+  "state_table_aligned": true
+ },
+ "indicators": [
+  {
+   "indicator": "pmi",
+   "label": "制造业PMI",
+   "tier": "core",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2008-01-31",
+   "n_vintages": 178,
+   "first_period": "2012-01",
+   "last_period": "2026-10",
+   "first_observation": "2012-01-31",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-02",
+   "expected_periods": 178,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "cpi_yoy",
+   "label": "CPI同比",
+   "tier": "core",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2008-01-31",
+   "n_vintages": 178,
+   "first_period": "2012-01",
+   "last_period": "2026-10",
+   "first_observation": "2012-01-31",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-09",
+   "expected_periods": 178,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "ppi_yoy",
+   "label": "PPI同比",
+   "tier": "optional",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2006-01-31",
+   "n_vintages": 178,
+   "first_period": "2012-01",
+   "last_period": "2026-10",
+   "first_observation": "2012-01-31",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-09",
+   "expected_periods": 178,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "industrial_yoy",
+   "label": "规模以上工业增加值同比",
+   "tier": "optional",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2008-02-29",
+   "n_vintages": 151,
+   "first_period": "2012-02",
+   "last_period": "2026-10",
+   "first_observation": "2012-02-29",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-16",
+   "expected_periods": 177,
+   "missing_periods": [
+    "2013-01",
+    "2014-01",
+    "2015-01",
+    "2015-02",
+    "2016-01",
+    "2016-02",
+    "2017-01",
+    "2017-02",
+    "2018-01",
+    "2018-02",
+    "2019-01",
+    "2019-02",
+    "2020-01",
+    "2020-02",
+    "2021-01",
+    "2021-02",
+    "2022-01",
+    "2022-02",
+    "2023-01",
+    "2023-02",
+    "2024-01",
+    "2024-02",
+    "2025-01",
+    "2025-02",
+    "2026-01",
+    "2026-02"
+   ],
+   "missing_count": 26,
+   "missing_janfeb_merged": 26,
+   "missing_other": []
+  },
+  {
+   "indicator": "retail_yoy",
+   "label": "社会消费品零售总额同比",
+   "tier": "optional",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2008-01-31",
+   "n_vintages": 148,
+   "first_period": "2012-03",
+   "last_period": "2026-10",
+   "first_observation": "2012-03-31",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-16",
+   "expected_periods": 176,
+   "missing_periods": [
+    "2013-01",
+    "2013-02",
+    "2014-01",
+    "2014-02",
+    "2015-01",
+    "2015-02",
+    "2016-01",
+    "2016-02",
+    "2017-01",
+    "2017-02",
+    "2018-01",
+    "2018-02",
+    "2019-01",
+    "2019-02",
+    "2020-01",
+    "2020-02",
+    "2021-01",
+    "2021-02",
+    "2022-01",
+    "2022-02",
+    "2023-01",
+    "2023-02",
+    "2024-01",
+    "2024-02",
+    "2025-01",
+    "2025-02",
+    "2026-01",
+    "2026-02"
+   ],
+   "missing_count": 28,
+   "missing_janfeb_merged": 28,
+   "missing_other": []
+  },
+  {
+   "indicator": "gdp_yoy",
+   "label": "GDP累计同比（初步核算）",
+   "tier": "optional",
+   "freq": "Q",
+   "enabled": true,
+   "enabled_from": "2006-03-31",
+   "n_vintages": 59,
+   "first_period": "2012-Q1",
+   "last_period": "2026-Q3",
+   "first_observation": "2012-03-31",
+   "last_observation": "2026-09-30",
+   "first_available": "2013-07-30",
+   "last_available": "2026-10-20",
+   "expected_periods": 59,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "m2_yoy",
+   "label": "M2同比",
+   "tier": "core",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2008-01-31",
+   "n_vintages": 178,
+   "first_period": "2012-01",
+   "last_period": "2026-10",
+   "first_observation": "2012-01-31",
+   "last_observation": "2026-10-31",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-16",
+   "expected_periods": 178,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "sf_flow_12m_yoy",
+   "label": "社融增量12个月滚动同比",
+   "tier": "optional",
+   "freq": "M",
+   "enabled": true,
+   "enabled_from": "2016-12-31",
+   "n_vintages": 113,
+   "first_period": "2016-12",
+   "last_period": "2026-04",
+   "first_observation": "2016-12-31",
+   "last_observation": "2026-04-30",
+   "first_available": "2017-01-16",
+   "last_available": "2026-05-15",
+   "expected_periods": 113,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "lpr_1y",
+   "label": "1年期LPR",
+   "tier": "core",
+   "freq": "D",
+   "enabled": true,
+   "enabled_from": "2013-10-25",
+   "n_vintages": 1540,
+   "first_period": "2013-10-25",
+   "last_period": "2026-11-20",
+   "first_observation": "2013-10-25",
+   "last_observation": "2026-11-20",
+   "first_available": "2013-10-25",
+   "last_available": "2026-11-20",
+   "expected_periods": 158,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "shibor_3m",
+   "label": "3个月SHIBOR",
+   "tier": "optional",
+   "freq": "D",
+   "enabled": true,
+   "enabled_from": "2006-10-08",
+   "n_vintages": 3717,
+   "first_period": "2012-01-04",
+   "last_period": "2026-11-27",
+   "first_observation": "2012-01-04",
+   "last_observation": "2026-11-27",
+   "first_available": "2013-07-30",
+   "last_available": "2026-11-27",
+   "expected_periods": 3236,
+   "missing_count": 0,
+   "missing_periods": [],
+   "gaps_gt10d": [
+    [
+     "2020-01-23",
+     "2020-02-03",
+     11
+    ]
+   ]
+  },
+  {
+   "indicator": "fdr007",
+   "label": "银银间7天回购定盘利率FDR007",
+   "tier": "optional",
+   "freq": "D",
+   "enabled": true,
+   "enabled_from": "2025-11-27",
+   "n_vintages": 249,
+   "first_period": "2025-11-27",
+   "last_period": "2026-11-27",
+   "first_observation": "2025-11-27",
+   "last_observation": "2026-11-27",
+   "first_available": "2025-11-27",
+   "last_available": "2026-11-27",
+   "expected_periods": 238,
+   "missing_count": 0,
+   "missing_periods": [],
+   "gaps_gt10d": []
+  },
+  {
+   "indicator": "lpr_1y_chg_12m",
+   "label": "1年期LPR近12个月变化",
+   "tier": "derived",
+   "freq": "D",
+   "enabled": true,
+   "enabled_from": "2014-10-25",
+   "n_vintages": 2935,
+   "first_period": "2014-10-27",
+   "last_period": "2026-11-20",
+   "first_observation": "2014-10-27",
+   "last_observation": "2026-11-20",
+   "first_available": "2014-10-27",
+   "last_available": "2026-11-20",
+   "expected_periods": 2935,
+   "missing_count": 0,
+   "missing_periods": [],
+   "gaps_gt10d": [
+    [
+     "2020-01-23",
+     "2020-02-03",
+     11
+    ],
+    [
+     "2023-09-28",
+     "2023-10-09",
+     11
+    ],
+    [
+     "2024-02-08",
+     "2024-02-19",
+     11
+    ],
+    [
+     "2026-02-13",
+     "2026-02-24",
+     11
+    ]
+   ]
+  },
+  {
+   "indicator": "shibor_3m_chg_60d",
+   "label": "3个月SHIBOR近60个交易日变化",
+   "tier": "derived",
+   "freq": "D",
+   "enabled": true,
+   "enabled_from": "2006-10-08",
+   "n_vintages": 3176,
+   "first_period": "2013-10-31",
+   "last_period": "2026-11-20",
+   "first_observation": "2013-10-31",
+   "last_observation": "2026-11-20",
+   "first_available": "2013-10-31",
+   "last_available": "2026-11-20",
+   "expected_periods": 3176,
+   "missing_count": 0,
+   "missing_periods": [],
+   "gaps_gt10d": [
+    [
+     "2020-01-23",
+     "2020-02-03",
+     11
+    ],
+    [
+     "2023-09-28",
+     "2023-10-09",
+     11
+    ],
+    [
+     "2024-02-08",
+     "2024-02-19",
+     11
+    ],
+    [
+     "2026-02-13",
+     "2026-02-24",
+     11
+    ]
+   ]
+  },
+  {
+   "indicator": "m2_gdp_ratio",
+   "label": "M2/滚动四季度GDP",
+   "tier": "derived",
+   "freq": "Q",
+   "enabled": true,
+   "enabled_from": "2008-03-31",
+   "n_vintages": 59,
+   "first_period": "2012-Q1",
+   "last_period": "2026-Q3",
+   "first_observation": "2012-03-31",
+   "last_observation": "2026-09-30",
+   "first_available": "2013-07-30",
+   "last_available": "2026-10-20",
+   "expected_periods": 59,
+   "missing_periods": [],
+   "missing_count": 0
+  },
+  {
+   "indicator": "policy_rate",
+   "tier": "core",
+   "freq": "D",
+   "enabled": false,
+   "note": "预留未启用（无稳定公开历史接口）"
+  }
+ ],
+ "sf_raw": {
+  "rows": 136,
+  "columns": [
+   "月份",
+   "社会融资规模增量",
+   "其中-人民币贷款",
+   "其中-委托贷款外币贷款"
+  ]
+ },
+ "release_rules": [
+  {
+   "indicator": "cpi_yoy",
+   "n_periods": 178,
+   "verified_actual": 11,
+   "standing_schedule": 0,
+   "fallback_rule": 167,
+   "verified_range": "2025-12~2026-10"
+  },
+  {
+   "indicator": "gdp_yoy",
+   "n_periods": 59,
+   "verified_actual": 1,
+   "standing_schedule": 0,
+   "fallback_rule": 58,
+   "verified_range": "2026-Q3~2026-Q3"
+  },
+  {
+   "indicator": "industrial_yoy",
+   "n_periods": 151,
+   "verified_actual": 9,
+   "standing_schedule": 0,
+   "fallback_rule": 142,
+   "verified_range": "2025-12~2026-10"
+  },
+  {
+   "indicator": "m2_gdp_ratio",
+   "n_periods": 59,
+   "verified_actual": 0,
+   "standing_schedule": 0,
+   "fallback_rule": 59,
+   "verified_range": ""
+  },
+  {
+   "indicator": "m2_yoy",
+   "n_periods": 178,
+   "verified_actual": 3,
+   "standing_schedule": 0,
+   "fallback_rule": 175,
+   "verified_range": "2026-04~2026-09"
+  },
+  {
+   "indicator": "pmi",
+   "n_periods": 178,
+   "verified_actual": 0,
+   "standing_schedule": 178,
+   "fallback_rule": 0,
+   "verified_range": ""
+  },
+  {
+   "indicator": "ppi_yoy",
+   "n_periods": 178,
+   "verified_actual": 11,
+   "standing_schedule": 0,
+   "fallback_rule": 167,
+   "verified_range": "2025-12~2026-10"
+  },
+  {
+   "indicator": "retail_yoy",
+   "n_periods": 148,
+   "verified_actual": 9,
+   "standing_schedule": 0,
+   "fallback_rule": 139,
+   "verified_range": "2025-12~2026-10"
+  },
+  {
+   "indicator": "sf_flow_12m_yoy",
+   "n_periods": 113,
+   "verified_actual": 1,
+   "standing_schedule": 0,
+   "fallback_rule": 112,
+   "verified_range": "2026-04~2026-04"
+  }
+ ],
+ "release_calendar_rows": 1242,
+ "state_stats": {
+  "status_counts": {
+   "partial": 56,
+   "ok": 3180
+  },
+  "partial_range": [
+   "2013-07-30",
+   "2013-10-24"
+  ],
+  "evidence_count_min": 9,
+  "evidence_count_max": 14,
+  "first_date_by_evidence_count": {
+   "9": "2013-07-30",
+   "10": "2013-10-25",
+   "11": "2013-10-31",
+   "12": "2014-10-27",
+   "13": "2017-01-16",
+   "14": "2025-11-27"
+  },
+  "stale_days_by_indicator": {
+   "industrial_yoy": 493,
+   "retail_yoy": 515,
+   "sf_flow_12m_yoy": 104
+  },
+  "insufficient_window_by_indicator": {
+   "shibor_3m_chg_60d": 60,
+   "sf_flow_12m_yoy": 9
+  },
+  "missing_by_indicator": {},
+  "release_date_le_asof": true
+ },
+ "lookahead_audit": {
+  "days": 3236,
+  "evidence_items": 39931,
+  "violations": [],
+  "status_mismatch": []
+ },
+ "backtest_window": {
+  "guard_prior_obs": 500,
+  "first_date_with_500_prior": "2015-08-14",
+  "covariance_window": 250,
+  "groupD_base_date_at_first_signal": "2014-08-22",
+  "groupD_base_has_250_obs": true,
+  "first_feasible_signal": "2015-08-31",
+  "first_trade": "2015-09-01",
+  "first_signal_index": 511,
+  "first_signal_status": "ok",
+  "first_signal_evidence": [
+   "pmi",
+   "cpi_yoy",
+   "ppi_yoy",
+   "industrial_yoy",
+   "retail_yoy",
+   "gdp_yoy",
+   "m2_yoy",
+   "lpr_1y",
+   "shibor_3m",
+   "lpr_1y_chg_12m",
+   "shibor_3m_chg_60d",
+   "m2_gdp_ratio"
+  ],
+  "last_feasible_signal": "2026-10-30",
+  "last_trade": "2026-11-02",
+  "evaluation_end": "2026-11-20",
+  "n_monthly_signals": 135,
+  "baseline_formal_start": "2014-12-01",
+  "baseline_first_signal": "2014-11-28"
+ },
+ "availability_at_first_signal": {
+  "pmi": "ok",
+  "cpi_yoy": "ok",
+  "ppi_yoy": "ok",
+  "industrial_yoy": "ok",
+  "retail_yoy": "ok",
+  "gdp_yoy": "ok",
+  "m2_yoy": "ok",
+  "sf_flow_12m_yoy": "not_started",
+  "lpr_1y": "ok",
+  "shibor_3m": "ok",
+  "fdr007": "not_started",
+  "lpr_1y_chg_12m": "ok",
+  "shibor_3m_chg_60d": "ok",
+  "m2_gdp_ratio": "ok"
+ }
+}
