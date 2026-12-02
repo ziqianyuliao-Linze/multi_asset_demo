@@ -37,6 +37,7 @@ DAILY_ALIASES = {
 
 REBALANCE_ALIASES = {
     "date": ("as_of_date", "date"),
+    "trade_date": ("trade_date", "execution_date"),
     "group": ("group",),
     "budget_stock": ("budget_stock", "budget_510300", "b_stock"),
     "budget_bond": ("budget_bond", "budget_511010", "b_bond"),
@@ -47,6 +48,16 @@ REBALANCE_ALIASES = {
     "turnover": ("turnover",),
     "cost_amount": ("cost_amount", "cost"),
 }
+
+
+def _to_float(value) -> float:
+    """缺失或非法值返回 NaN，绝不默认为 0，避免污染正式绩效统计。"""
+    if value in (None, "", "nan"):
+        return float("nan")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
 
 
 def _pick(row: Mapping, key: str, aliases: Mapping) -> float:
@@ -87,19 +98,28 @@ def load_unified_tables(daily_csv: str, rebalance_csv: str) -> List[Dict]:
         same = [r for r in rows if str(_pick(r, "date", DAILY_ALIASES))[:10] == signal_date]
         return same[0] if same else {}
 
+    daily_by_trade: Dict[tuple, Dict] = {}
+    for group, rows_ in daily_by_group.items():
+        for r in rows_:
+            daily_by_trade[(group, str(_pick(r, "date", DAILY_ALIASES))[:10])] = r
+
     rows: List[Dict] = []
     with open(rebalance_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
             signal_date = str(_pick(row, "date", REBALANCE_ALIASES))[:10]
             group = str(_pick(row, "group", REBALANCE_ALIASES))
+            if "trade_date" not in row:
+                raise ValueError(
+                    f"rebalance_risk.csv 缺少 trade_date 列（分组 {group}，信号日 {signal_date}）；"
+                    "正式模式不接受按信号日推测成交日")
+            trade_date = str(row["trade_date"])[:10]
             budgets = [float(_pick(row, f"budget_{k}", REBALANCE_ALIASES))
                        for k in ("stock", "bond", "gold")]
             rcs = [float(_pick(row, f"rc_{k}", REBALANCE_ALIASES))
                    for k in ("stock", "bond", "gold")]
 
-            trade_row = pick_trade_row(group, signal_date)
-            trade_date = (str(_pick(trade_row, "date", DAILY_ALIASES))[:10]
-                          if trade_row else signal_date)
+            trade_row = daily_by_trade.get((group, trade_date), {})
+            matched = bool(trade_row)
 
             post_weights = None
             for key in ("w_stock",):
@@ -126,7 +146,8 @@ def load_unified_tables(daily_csv: str, rebalance_csv: str) -> List[Dict]:
                 "risk_neff": effective_n(rcs),
                 "max_budget_deviation": max(abs(r - b) for r, b in zip(rcs, budgets)),
                 "state": str(trade_row.get("market_state_label") or trade_row.get("state_label") or "") if trade_row else "",
-                "daily_return_on_trade_date": float(trade_row.get("daily_return") or trade_row.get("ret") or 0.0) if trade_row else float("nan"),
+                "daily_return_on_trade_date": _to_float(trade_row.get("daily_return", trade_row.get("ret"))),
+                "matched": matched,
                 "turnover": float(row.get("turnover") or 0.0),
                 "cost_amount": float(row.get("cost_amount") or row.get("cost") or 0.0),
             })
@@ -141,7 +162,7 @@ def load_daily_returns(daily_csv: str) -> Dict[str, List[Dict]]:
             group = str(_pick(row, "group", DAILY_ALIASES))
             grouped.setdefault(group, []).append({
                 "date": str(_pick(row, "date", DAILY_ALIASES))[:10],
-                "daily_return": float(row.get("daily_return") or row.get("ret") or 0.0),
+                "daily_return": _to_float(row.get("daily_return", row.get("ret"))),
                 "state": str(row.get("market_state_label") or row.get("state_label") or ""),
             })
     for rows in grouped.values():
@@ -364,10 +385,27 @@ def main(argv=None) -> int:
         rows = load_unified_tables(args.daily, args.rebalance)
         csv_path = write_csv(rows, os.path.join(args.out, "group_risk_summary.csv"))
         print(f"统一两表模式：{len(rows)} 条记录 -> {csv_path}")
+        missing = [r for r in rows if not r.get("matched")]
+        if missing:
+            print(f"  [缺失] {len(missing)} 条记录在 daily_portfolio.csv 中找不到对应 trade_date，已标记 matched=False")
         for row in rows:
-            print(f"  {row['group']} {row['date']} 最大权重 {row['max_weight']:.1%} "
-                  f"资金N_eff {row['funding_neff']:.2f} 风险N_eff {row['risk_neff']:.2f} "
-                  f"最大偏差 {row['max_budget_deviation']:.4f}")
+            print(f"  {row['group']} 信号日 {row['signal_date']} 成交日 {row['trade_date']} "
+                  f"最大权重 {row['max_weight']:.1%} 资金N_eff {row['funding_neff']:.2f} "
+                  f"风险N_eff {row['risk_neff']:.2f} 最大偏差 {row['max_budget_deviation']:.4f}")
+
+        labels = {str(r.get("state") or "") for r in rows}
+        if not any(labels):
+            print("  [暂不可分析] daily_portfolio.csv 缺少 market_state_label，"
+                  "状态分组分析暂不执行（不使用占位标签生成正式结果）")
+        else:
+            state_rows = state_performance_from_daily(args.daily, args.horizon)
+            if state_rows:
+                state_path = write_csv(state_rows, os.path.join(args.out, "group_state_performance.csv"))
+                print("  状态分组:", state_path)
+                for row in state_rows:
+                    print(f"    {row['group']} {row['state']:<10} {row['windows']:>4} 窗口 "
+                          f"收益 {row['mean_forward_return']:>7.2%} 波动 {row['median_forward_vol']:>6.2%} "
+                          f"回撤 {row['mean_max_drawdown']:>7.2%}")
         return 0
     rows = load_runs(args.runs)
     if not rows:

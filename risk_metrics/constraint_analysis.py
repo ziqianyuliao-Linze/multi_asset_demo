@@ -250,7 +250,7 @@ def analytic_weights(budget: Sequence[float], vols: Sequence[float]) -> np.ndarr
 
 
 def diagnose(records, budget=(1 / 3, 1 / 3, 1 / 3)) -> Dict:
-    """解释“国债权重为何接近 100%”：用当前 250 日波动做解析近似 w ∝ b/σ²。"""
+    """解释“国债权重为何接近 100%”：用当前 250 日波动做解析近似 w ∝ sqrt(b)/σ。"""
     window = [row for _, row in records[-TRADING_DAYS:]]
     cov = np.asarray(rf.covariance(window), dtype=float)
     vols = np.sqrt(np.diag(cov) * TRADING_DAYS)   # 年化

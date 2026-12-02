@@ -91,12 +91,13 @@ class UnifiedTableTests(unittest.TestCase):
             daily = os.path.join(tmp, "daily_portfolio.csv")
             rebalance = os.path.join(tmp, "rebalance_risk.csv")
             self._write(daily,
-                        ["date", "group", "nav", "daily_return", "w_stock", "w_bond", "w_gold", "market_state_label"],
-                        [["2026-10-30", "A", 1.02, 0.001, 0.03, 0.96, 0.01, "normal"]])
+                        ["trade_date", "group", "nav", "daily_return", "w_stock", "w_bond", "w_gold", "market_state_label"],
+                        [["2026-10-30", "A", 1.00, 0.000, 0.90, 0.05, 0.05, "normal"],
+                         ["2026-11-02", "A", 1.01, 0.010, 0.03, 0.96, 0.01, "normal"]])
             self._write(rebalance,
-                        ["as_of_date", "group", "budget_stock", "budget_bond", "budget_gold",
-                         "rc_stock", "rc_bond", "rc_gold", "turnover", "cost_amount"],
-                        [["2026-10-30", "A", 0.33, 0.34, 0.33, 0.30, 0.35, 0.35, 0.4, 800.0]])
+                        ["as_of_date", "trade_date", "group", "budget_stock", "budget_bond",
+                         "budget_gold", "rc_stock", "rc_bond", "rc_gold", "turnover", "cost_amount"],
+                        [["2026-10-30", "2026-11-02", "A", 0.33, 0.34, 0.33, 0.30, 0.35, 0.35, 0.4, 800.0]])
             rows = ga.load_unified_tables(daily, rebalance)
             self.assertEqual(len(rows), 1)
             row = rows[0]
@@ -105,6 +106,7 @@ class UnifiedTableTests(unittest.TestCase):
             self.assertAlmostEqual(row["risk_neff"], 1 / (0.30 ** 2 + 0.35 ** 2 + 0.35 ** 2), places=6)
             self.assertAlmostEqual(row["max_budget_deviation"], 0.03, places=6)
             self.assertEqual(row["state"], "normal")
+            self.assertEqual(row["trade_date"], "2026-11-02")
 
 
 
@@ -122,8 +124,8 @@ class TradeDateMatchingTests(unittest.TestCase):
                 stream.write("2026-10-30,A,1.00,0.000,0.90,0.05,0.05,normal\n")
                 stream.write("2026-11-02,A,1.01,0.010,0.03,0.96,0.01,normal\n")
             with open(rebalance, "w", newline="", encoding="utf-8") as stream:
-                stream.write("as_of_date,group,budget_stock,budget_bond,budget_gold,rc_stock,rc_bond,rc_gold,turnover,cost_amount\n")
-                stream.write("2026-10-30,A,0.33,0.34,0.33,0.30,0.35,0.35,0.4,800.0\n")
+                stream.write("as_of_date,trade_date,group,budget_stock,budget_bond,budget_gold,rc_stock,rc_bond,rc_gold,turnover,cost_amount\n")
+                stream.write("2026-10-30,2026-11-02,A,0.33,0.34,0.33,0.30,0.35,0.35,0.4,800.0\n")
             rows = ga.load_unified_tables(daily, rebalance)
             self.assertEqual(len(rows), 1)
             row = rows[0]
@@ -148,6 +150,41 @@ class TradeDateMatchingTests(unittest.TestCase):
             self.assertEqual(rows[0]["windows"], 30)
             self.assertAlmostEqual(rows[0]["mean_forward_return"], (1.001 ** 10) - 1, places=9)
 
+
+    def test_missing_trade_date_raises(self):
+        """正式模式缺少 trade_date 必须报错，不允许按信号日推测。"""
+        import group_risk_analysis as ga
+        import tempfile, os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            daily = os.path.join(tmp, "daily_portfolio.csv")
+            rebalance = os.path.join(tmp, "rebalance_risk.csv")
+            with open(daily, "w", newline="", encoding="utf-8") as stream:
+                stream.write("trade_date,group,w_stock,w_bond,w_gold,daily_return\n")
+                stream.write("2026-11-02,A,0.03,0.96,0.01,0.01\n")
+            with open(rebalance, "w", newline="", encoding="utf-8") as stream:
+                stream.write("as_of_date,group,budget_stock,budget_bond,budget_gold,rc_stock,rc_bond,rc_gold\n")
+                stream.write("2026-10-30,A,0.33,0.34,0.33,0.30,0.35,0.35\n")
+            with self.assertRaises(ValueError):
+                ga.load_unified_tables(daily, rebalance)
+
+    def test_unmatched_trade_date_marked(self):
+        """trade_date 在逐日表中找不到时，标记 matched=False 且收益为 NaN（不填 0）。"""
+        import group_risk_analysis as ga
+        import tempfile, os, math
+
+        with tempfile.TemporaryDirectory() as tmp:
+            daily = os.path.join(tmp, "daily_portfolio.csv")
+            rebalance = os.path.join(tmp, "rebalance_risk.csv")
+            with open(daily, "w", newline="", encoding="utf-8") as stream:
+                stream.write("trade_date,group,w_stock,w_bond,w_gold,daily_return\n")
+                stream.write("2026-11-03,A,0.03,0.96,0.01,0.01\n")
+            with open(rebalance, "w", newline="", encoding="utf-8") as stream:
+                stream.write("as_of_date,trade_date,group,budget_stock,budget_bond,budget_gold,rc_stock,rc_bond,rc_gold\n")
+                stream.write("2026-10-30,2026-11-02,A,0.33,0.34,0.33,0.30,0.35,0.35\n")
+            rows = ga.load_unified_tables(daily, rebalance)
+            self.assertFalse(rows[0]["matched"])
+            self.assertTrue(math.isnan(rows[0]["daily_return_on_trade_date"]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
