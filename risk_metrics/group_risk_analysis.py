@@ -141,12 +141,65 @@ def draw_risk_chart(rows: Sequence[Mapping], path: str) -> str:
     return path
 
 
+
+
+def state_performance_by_group(records, group_weights: Mapping[str, Sequence[float]],
+                               labels: Sequence, horizon: int = 20) -> List[Dict]:
+    """按市场状态统计各组组合的后续表现（状态在 t 日确定，风险只看 t+1..t+horizon）。"""
+    try:
+        from . import state_profile as sp
+    except ImportError:
+        import state_profile as sp          # type: ignore[no-redef]
+
+    dates = [d for d, _ in records]
+    position = {d: i for i, d in enumerate(dates)}
+    rows: List[Dict] = []
+    for group, weights in group_weights.items():
+        series = [sum(w * r for w, r in zip(weights, row)) for _, row in records]
+        for state in ("low_vol", "mid_vol", "high_vol"):
+            windows = []
+            for day, label in labels:
+                if label != state:
+                    continue
+                i = position.get(day)
+                if i is None or i + horizon >= len(series):
+                    continue
+                chunk = series[i + 1: i + 1 + horizon]
+                nav, peak, worst = 1.0, 1.0, 0.0
+                for r in chunk:
+                    nav *= (1 + r)
+                    peak = max(peak, nav)
+                    worst = min(worst, nav / peak - 1)
+                center = sum(chunk) / len(chunk)
+                variance = sum((x - center) ** 2 for x in chunk) / (len(chunk) - 1)
+                windows.append((nav - 1, math.sqrt(variance * 250), worst))
+            if not windows:
+                continue
+            rows.append({
+                "group": group, "state": state, "windows": len(windows),
+                "mean_forward_return": sum(w[0] for w in windows) / len(windows),
+                "median_forward_vol": sorted(w[1] for w in windows)[len(windows) // 2],
+                "mean_max_drawdown": sum(w[2] for w in windows) / len(windows),
+            })
+    return rows
+
+
+def load_group_weights(run_dir: str) -> Dict[str, Sequence[float]]:
+    weights = {}
+    for path in sorted(glob.glob(os.path.join(run_dir, "group_*.json"))):
+        record = json.load(open(path, encoding="utf-8"))
+        target = record.get("target_weights") or {}
+        weights[str(record.get("group"))] = [float(target.get(code, 0.0)) for code in ASSETS]
+    return weights
+
 def main(argv=None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="A—D 组风险分析")
     parser.add_argument("--runs", nargs="+", default=["stage3/examples/single_date_2026-10-30"])
     parser.add_argument("--out", default="results/stage3_risk")
     parser.add_argument("--chart", default="results/stage3_risk/group_risk.svg")
+    parser.add_argument("--matrix", default="data/unified_returns.xlsx")
+    parser.add_argument("--horizon", type=int, default=20)
     args = parser.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
@@ -165,6 +218,26 @@ def main(argv=None) -> int:
               f"{pretrade} | {solved}")
     print("CSV:", csv_path)
     print("图:", chart_path)
+
+    # 状态维度：用各组成交后权重近似持有，统计不同状态下的后续表现
+    try:
+        import importlib
+        stage3 = importlib.import_module("risk_metrics.constraint_analysis")
+        from . import state_profile as sp
+    except ImportError:
+        import constraint_analysis as stage3    # type: ignore[no-redef]
+        import state_profile as sp              # type: ignore[no-redef]
+    records = stage3.load_records(args.matrix)
+    labels = sp.rule_state_labels(records, [1 / 3] * 3)
+    weight_map = load_group_weights(args.runs[0])
+    state_rows = state_performance_by_group(records, weight_map, labels, args.horizon)
+    if state_rows:
+        state_path = write_csv(state_rows, os.path.join(args.out, "group_state_performance.csv"))
+        print("状态分组:", state_path)
+        for row in state_rows:
+            print(f"  {row['group']} 组 {row['state']:<9} {row['windows']:>4} 窗口 "
+                  f"收益 {row['mean_forward_return']:>7.2%} 波动 {row['median_forward_vol']:>6.2%} "
+                  f"回撤 {row['mean_max_drawdown']:>7.2%}")
     return 0
 
 

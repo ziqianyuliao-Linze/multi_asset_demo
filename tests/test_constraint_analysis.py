@@ -43,5 +43,36 @@ class ConstraintTests(unittest.TestCase):
         self.assertAlmostEqual(ca.effective_n([1 / 3] * 3), 3.0, places=9)
 
 
+
+
+class GroupRiskAnalysisTests(unittest.TestCase):
+    def test_state_performance_by_group(self):
+        import group_risk_analysis as ga
+        from datetime import date, timedelta
+
+        rng = np.random.default_rng(5)
+        day = date(2024, 1, 1)
+        records = []
+        for _ in range(400):
+            records.append((day.isoformat(), list(rng.normal(0.0002, 0.01, 3))))
+            day += timedelta(days=1)
+        labels = [("2024-01-01", "low_vol")]
+        weights = {"A": [1 / 3] * 3}
+        rows = ga.state_performance_by_group(records, weights, labels, horizon=20)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["group"], "A")
+        self.assertEqual(rows[0]["state"], "low_vol")
+        self.assertGreater(rows[0]["windows"], 0)
+        self.assertLessEqual(rows[0]["mean_max_drawdown"], 0.0)
+
+    def test_group_risk_analysis_reads_sample(self):
+        import group_risk_analysis as ga
+        rows = ga.load_runs(["stage3/examples/single_date_2026-10-30"])
+        self.assertEqual({r["group"] for r in rows}, set("ABCD"))
+        for row in rows:
+            self.assertGreater(row["max_weight"], 0.5)
+            self.assertLessEqual(row["max_weight"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
