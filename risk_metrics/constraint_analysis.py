@@ -1,5 +1,9 @@
 """资产配置约束的离线对比（4 号，第三阶段分析用）。
 
+【口径声明】本文件独立实现月度调仓回测，用于比较“加不加约束”的方向性差异，
+其交易执行时点、持仓漂移与成本处理与 5 号正式回测引擎并不完全一致。
+因此结果**仅用于初步约束诊断，不作为正式绩效结论**；正式绩效以 5 号回测为准。
+
 目的：判断国债资金权重超过 95% 是风险预算优化的必然结果，还是计算/约束问题；
 并比较“不设约束 / 单资产上限 / 下限+上限”三种方案对预算实现度、组合风险与分散度的影响。
 
@@ -32,6 +36,7 @@ ASSETS = ("stock", "bond", "gold")
 CODES = ("510300", "511010", "518880")
 TRADING_DAYS = 250
 TOL = 0.005
+DIAGNOSTIC_ONLY = True   # 仅用于约束诊断，不作为正式绩效结果
 
 
 def risk_contribution_pct(w: np.ndarray, cov: np.ndarray) -> np.ndarray:
@@ -326,6 +331,7 @@ def main(argv=None) -> int:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
+    print("注意：以上为初步约束诊断结果，不作为正式绩效结论（正式绩效以 5 号回测为准）。")
     print("结果文件：", path)
     return 0
 

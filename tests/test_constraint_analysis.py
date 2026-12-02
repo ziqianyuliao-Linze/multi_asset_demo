@@ -107,5 +107,47 @@ class UnifiedTableTests(unittest.TestCase):
             self.assertEqual(row["state"], "normal")
 
 
+
+class TradeDateMatchingTests(unittest.TestCase):
+    def test_matches_by_trade_date_not_signal_date(self):
+        """信号日 10-30 与成交日 11-02 不同，必须取成交日那一行。"""
+        import group_risk_analysis as ga
+        import tempfile, os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            daily = os.path.join(tmp, "daily_portfolio.csv")
+            rebalance = os.path.join(tmp, "rebalance_risk.csv")
+            with open(daily, "w", newline="", encoding="utf-8") as stream:
+                stream.write("trade_date,group,nav,daily_return,w_stock,w_bond,w_gold,market_state_label\n")
+                stream.write("2026-10-30,A,1.00,0.000,0.90,0.05,0.05,normal\n")
+                stream.write("2026-11-02,A,1.01,0.010,0.03,0.96,0.01,normal\n")
+            with open(rebalance, "w", newline="", encoding="utf-8") as stream:
+                stream.write("as_of_date,group,budget_stock,budget_bond,budget_gold,rc_stock,rc_bond,rc_gold,turnover,cost_amount\n")
+                stream.write("2026-10-30,A,0.33,0.34,0.33,0.30,0.35,0.35,0.4,800.0\n")
+            rows = ga.load_unified_tables(daily, rebalance)
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual(row["signal_date"], "2026-10-30")
+            self.assertEqual(row["trade_date"], "2026-11-02")
+            self.assertAlmostEqual(row["w_bond"], 0.96, places=9)   # 成交后权重
+            self.assertAlmostEqual(row["daily_return_on_trade_date"], 0.010, places=12)
+
+    def test_state_performance_uses_actual_daily_returns(self):
+        import group_risk_analysis as ga
+        import tempfile, os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            daily = os.path.join(tmp, "daily_portfolio.csv")
+            with open(daily, "w", newline="", encoding="utf-8") as stream:
+                stream.write("trade_date,group,nav,daily_return,w_stock,w_bond,w_gold,market_state_label\n")
+                for i in range(40):
+                    stream.write(f"2024-01-{i+1:02d},A,1.0,0.001,0.5,0.3,0.2,high_vol\n")
+            rows = ga.state_performance_from_daily(daily, horizon=10)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["state"], "high_vol")
+            self.assertEqual(rows[0]["windows"], 30)
+            self.assertAlmostEqual(rows[0]["mean_forward_return"], (1.001 ** 10) - 1, places=9)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

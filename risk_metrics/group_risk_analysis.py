@@ -25,7 +25,7 @@ NAMES_CN = {"510300": "股票", "511010": "债券", "518880": "黄金"}
 
 
 DAILY_ALIASES = {
-    "date": ("date", "as_of_date", "trade_date"),
+    "date": ("trade_date", "date", "as_of_date"),
     "group": ("group",),
     "nav": ("nav", "ending_nav"),
     "daily_return": ("daily_return", "ret", "net_return"),
@@ -64,39 +64,118 @@ def funding_neff(weights: Sequence[float]) -> float:
 def load_unified_tables(daily_csv: str, rebalance_csv: str) -> List[Dict]:
     """读取负责人下发的两张统一结果表：daily_portfolio.csv 与 rebalance_risk.csv。
 
-    风险分析只依赖这两张表，不自行与其他成员另设接口。
+    匹配规则（避免调仓前后混淆）：
+      - 逐日表以 trade_date 为准建立索引（无该列时退化为 date / as_of_date）；
+      - 调仓表若自带成交后权重 w_*，直接采用，不再回查逐日表；
+      - 否则按“同组、日期不早于信号日且最接近”的逐日记录取成交日权重；
+      - 状态标签与日收益取成交日那一行。
     """
-    daily: Dict[tuple, Dict] = {}
+    daily_by_group: Dict[str, List[Dict]] = {}
     with open(daily_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
-            key = (str(_pick(row, "date", DAILY_ALIASES))[:10], str(_pick(row, "group", DAILY_ALIASES)))
-            daily[key] = row
+            group = str(_pick(row, "group", DAILY_ALIASES))
+            daily_by_group.setdefault(group, []).append(row)
+    for rows in daily_by_group.values():
+        rows.sort(key=lambda r: str(_pick(r, "date", DAILY_ALIASES))[:10])
+
+    def pick_trade_row(group: str, signal_date: str) -> Dict:
+        rows = daily_by_group.get(group, [])
+        # T+1：优先取信号日之后的第一条；若没有，再退回信号日当日（同日执行的特殊情形）
+        later = [r for r in rows if str(_pick(r, "date", DAILY_ALIASES))[:10] > signal_date]
+        if later:
+            return later[0]
+        same = [r for r in rows if str(_pick(r, "date", DAILY_ALIASES))[:10] == signal_date]
+        return same[0] if same else {}
 
     rows: List[Dict] = []
     with open(rebalance_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
-            date = str(_pick(row, "date", REBALANCE_ALIASES))[:10]
+            signal_date = str(_pick(row, "date", REBALANCE_ALIASES))[:10]
             group = str(_pick(row, "group", REBALANCE_ALIASES))
             budgets = [float(_pick(row, f"budget_{k}", REBALANCE_ALIASES))
                        for k in ("stock", "bond", "gold")]
             rcs = [float(_pick(row, f"rc_{k}", REBALANCE_ALIASES))
                    for k in ("stock", "bond", "gold")]
-            daily_row = daily.get((date, group), {})
-            w = [float(_pick(daily_row, f"w_{k}", DAILY_ALIASES)) if daily_row else float("nan")
-                 for k in ("stock", "bond", "gold")]
+
+            trade_row = pick_trade_row(group, signal_date)
+            trade_date = (str(_pick(trade_row, "date", DAILY_ALIASES))[:10]
+                          if trade_row else signal_date)
+
+            post_weights = None
+            for key in ("w_stock",):
+                if key in row:
+                    post_weights = [float(row.get(f"w_{k}") or row.get(f"w_{code}") or float("nan"))
+                                    for k, code in zip(("stock", "bond", "gold"),
+                                                       ("510300", "511010", "518880"))]
+                    break
+            if post_weights is None and trade_row:
+                post_weights = [float(_pick(trade_row, f"w_{k}", DAILY_ALIASES))
+                                for k in ("stock", "bond", "gold")]
+            if post_weights is None:
+                post_weights = [float("nan")] * 3
+
+            w = post_weights
             rows.append({
-                "group": group, "date": date,
+                "group": group,
+                "signal_date": signal_date,
+                "trade_date": trade_date,
                 "w_stock": w[0], "w_bond": w[1], "w_gold": w[2],
                 "max_weight": max(w) if any(x == x for x in w) else float("nan"),
                 "funding_neff": funding_neff(w) if any(x == x for x in w) else float("nan"),
                 "rc_stock": rcs[0], "rc_bond": rcs[1], "rc_gold": rcs[2],
                 "risk_neff": effective_n(rcs),
                 "max_budget_deviation": max(abs(r - b) for r, b in zip(rcs, budgets)),
-                "state": str(daily_row.get("market_state_label") or daily_row.get("state_label") or "") if daily_row else "",
+                "state": str(trade_row.get("market_state_label") or trade_row.get("state_label") or "") if trade_row else "",
+                "daily_return_on_trade_date": float(trade_row.get("daily_return") or trade_row.get("ret") or 0.0) if trade_row else float("nan"),
                 "turnover": float(row.get("turnover") or 0.0),
                 "cost_amount": float(row.get("cost_amount") or row.get("cost") or 0.0),
             })
     return rows
+
+
+def load_daily_returns(daily_csv: str) -> Dict[str, List[Dict]]:
+    """按组读取逐日实际收益与状态标签（用于正式市场状态分析）。"""
+    grouped: Dict[str, List[Dict]] = {}
+    with open(daily_csv, newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            group = str(_pick(row, "group", DAILY_ALIASES))
+            grouped.setdefault(group, []).append({
+                "date": str(_pick(row, "date", DAILY_ALIASES))[:10],
+                "daily_return": float(row.get("daily_return") or row.get("ret") or 0.0),
+                "state": str(row.get("market_state_label") or row.get("state_label") or ""),
+            })
+    for rows in grouped.values():
+        rows.sort(key=lambda r: r["date"])
+    return grouped
+
+
+def state_performance_from_daily(daily_csv: str, horizon: int = 20) -> List[Dict]:
+    """按状态统计各组**实际逐日收益**的后续表现（不使用固定权重重算）。"""
+    grouped = load_daily_returns(daily_csv)
+    out: List[Dict] = []
+    for group, rows in grouped.items():
+        by_state: Dict[str, List[Tuple[float, float, float]]] = {}
+        for i in range(len(rows) - horizon):
+            state = rows[i]["state"]
+            if not state:
+                continue
+            window = [r["daily_return"] for r in rows[i + 1: i + 1 + horizon]]
+            nav, peak, worst = 1.0, 1.0, 0.0
+            for r in window:
+                nav *= (1 + r)
+                peak = max(peak, nav)
+                worst = min(worst, nav / peak - 1)
+            center = sum(window) / len(window)
+            variance = sum((x - center) ** 2 for x in window) / (len(window) - 1)
+            by_state.setdefault(state, []).append((nav - 1, math.sqrt(variance * 250), worst))
+        for state, items in by_state.items():
+            out.append({
+                "group": group, "state": state, "windows": len(items),
+                "mean_forward_return": sum(x[0] for x in items) / len(items),
+                "median_forward_vol": sorted(x[1] for x in items)[len(items) // 2],
+                "mean_max_drawdown": sum(x[2] for x in items) / len(items),
+            })
+    return out
 
 
 def effective_n(values: Sequence[float]) -> float:

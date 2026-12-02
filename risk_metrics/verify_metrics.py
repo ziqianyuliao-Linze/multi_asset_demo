@@ -1,5 +1,8 @@
 """指标交叉核验（4 号，第三阶段第 2 天）。
 
+【用途声明】仅用于两套实现互相验证，确认指标计算一致；
+不作为正式评价口径（正式口径由 3 号统一）。
+
 用两套独立实现互相验证同一批数据：
   A 路：risk_metrics/risk_feedback.py（正式模块，纯标准库）
   B 路：risk_metrics/calculators/risk_calc.py（独立计算器）
