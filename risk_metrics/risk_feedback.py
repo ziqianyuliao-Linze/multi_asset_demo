@@ -242,6 +242,8 @@ def quantile(values, probability):
 
 def historical_cvar(returns):
     """最差5%损失的均值，边界观测按比例加权，精确保留12.5/250的尾部质量。"""
+    if not returns:
+        raise ValueError('CVaR 需要至少一个收益观测')
     losses = sorted((-r for r in returns), reverse=True)
     mass = len(losses) * 0.05
     whole = int(mass)
