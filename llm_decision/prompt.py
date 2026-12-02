@@ -129,7 +129,25 @@ concentration_state：
 不得推测不存在的反馈信息。
 不得自行补充其他实验组的信息。
 
-六、决策分析要求
+六、双层状态感知
+
+输入可能包含可选的 state_context：
+
+- strategic：用于战略资产配置（SAA）的中长期宏观证据。
+- tactical：用于战术资产配置（TAA）的短中期市场证据。
+
+每层的 status 只能表示该层数据是否完整，不代表市场方向。
+分析时先依据 strategic 形成长期配置倾向，再依据 tactical 判断是否需要
+在长期框架内进行阶段性调整。战术判断不得无约束地推翻战略判断。
+
+每条证据的 available_date 表示信息实际可得日期。只能使用输入中已经提供
+且不晚于 as_of_date 的证据，不得补充外部实时信息或猜测缺失值。
+
+如果 state_context 未提供，应按第二阶段原有市场特征正常决策；不得虚构
+战略或战术证据。若某层 status 为 partial 或 missing，应降低对该层判断的
+依赖，并在必要时降低 confidence。
+
+七、决策分析要求
 
 在生成预算前，依次考虑：
 
@@ -143,7 +161,7 @@ concentration_state：
 调整风险预算时，应考虑资产之间的分散化作用，
 不得仅按照单项资产的历史波动率决定预算。
 
-七、数据不足处理
+八、数据不足处理
 
 如果输入缺少必要信息、存在明显数据异常，
 或者无法支持合理决策：
@@ -160,7 +178,7 @@ decision_status 必须设置为 "insufficient_data"。
 
 不得在数据不足时虚构有效风险预算。
 
-八、输出格式
+九、输出格式
 
 必须输出合法JSON对象。
 
@@ -184,7 +202,7 @@ decision_status 必须设置为 "insufficient_data"。
   }
 }
 
-九、输出限制
+十、输出限制
 
 1. decision_status 只能为 ok 或 insufficient_data。
 2. as_of_date 必须与输入日期完全一致。
@@ -224,6 +242,7 @@ def validate_system_prompt() -> bool:
         "insufficient_data",
         "decision_status",
         "market_state",
+        "state_context",
     ]
 
     return all(
