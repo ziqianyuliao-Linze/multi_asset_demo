@@ -123,7 +123,7 @@ def run_scenario(records, budget, w_min=0.0, w_max=1.0, cost=0.0003) -> Dict:
     positions = monthly_rebalances(records)
     nav = 1.0
     w = np.full(3, 1 / 3)
-    series, turnovers, errors, n_effs, max_weights, shrinkages = [], [], [], [], [], []
+    series, turnovers, errors, n_effs, max_weights, min_weights, shrinkages = [], [], [], [], [], [], []
     for idx in positions:
         if idx < TRADING_DAYS:
             continue
@@ -148,6 +148,7 @@ def run_scenario(records, budget, w_min=0.0, w_max=1.0, cost=0.0003) -> Dict:
         errors.append(solved["max_error"])
         n_effs.append(effective_n(solved["rc"]))
         max_weights.append(float(np.max(target)))
+        min_weights.append(float(np.min(target)))
         nav *= (1 - cost * float(np.sum(np.abs(target - w))))
         w = target
         nxt = positions[positions.index(idx) + 1] if positions.index(idx) + 1 < len(positions) else len(records) - 1
@@ -169,8 +170,49 @@ def run_scenario(records, budget, w_min=0.0, w_max=1.0, cost=0.0003) -> Dict:
         "avg_budget_error": float(np.mean(errors)),
         "max_budget_error": float(np.max(errors)),
         "avg_turnover": float(np.mean(turnovers)),
+        "avg_min_weight": float(np.mean(min_weights)),
         "rebalances": len(turnovers),
     }
+
+
+BUDGET_GRID = {
+    "30/50/20": (0.30, 0.50, 0.20),
+    "25/55/20": (0.25, 0.55, 0.20),
+    "30/45/25": (0.30, 0.45, 0.25),
+    "30/55/15": (0.30, 0.55, 0.15),
+}
+
+
+def budget_grid_comparison(records, dates: Sequence[str],
+                           budgets: Mapping[str, Sequence[float]] = None) -> List[Dict]:
+    """指定日期上，对多组模型预算做无约束与限仓求解的离线对比（不重新跑回测）。"""
+    budgets = BUDGET_GRID if budgets is None else budgets
+    positions = {day: i for i, (day, _) in enumerate(records)}
+    rows: List[Dict] = []
+    for day in dates:
+        idx = positions.get(day)
+        if idx is None or idx < TRADING_DAYS:
+            raise ValueError(f"{day} 不是矩阵交易日或历史不足 {TRADING_DAYS} 日")
+        window = [row for _, row in records[idx - TRADING_DAYS + 1: idx + 1]]
+        cov = np.asarray(rf.covariance(window), dtype=float)
+        if not rf.positive_definite(cov):
+            cov, _ = rf.ledoit_wolf(window)
+            cov = np.asarray(cov, dtype=float)
+        for name, budget in budgets.items():
+            plain = rf.solve_weights([float(x) for x in budget], cov.tolist(), samples=window)
+            capped = solve_capped(budget, cov, 0.05, 0.60)
+            for scheme, solved in (("无约束", plain), ("5%–60%", capped)):
+                weights = [float(v) for v in solved["weights"]]
+                rc = ([float(v) for v in solved["rc_pct"]] if "rc_pct" in solved
+                      else [float(v) for v in solved["rc"]])
+                rows.append({
+                    "date": day, "budget": name, "scheme": scheme,
+                    "w_stock": weights[0], "w_bond": weights[1], "w_gold": weights[2],
+                    "rc_stock": rc[0], "rc_bond": rc[1], "rc_gold": rc[2],
+                    "max_budget_deviation": float(np.max(np.abs(np.array(rc) - np.array(budget)))),
+                    "max_weight": max(weights),
+                })
+    return rows
 
 
 def load_records(matrix: str) -> List[Tuple[str, List[float]]]:
@@ -186,14 +228,29 @@ def load_records(matrix: str) -> List[Tuple[str, List[float]]]:
         return [(str(d)[:10], list(row)) for d, row in df.set_index("date").iterrows()]
 
 
+def analytic_weights(budget: Sequence[float], vols: Sequence[float]) -> np.ndarray:
+    """对角协方差下的风险预算解析解：w_i ∝ sqrt(b_i)/σ_i。
+
+    推导：RC_i = w_i²σ_i²/σ_p，令 RC_i/σ_p = b_i，得 w_i = σ_p·sqrt(b_i)/σ_i。
+    """
+    b = np.asarray(budget, dtype=float)
+    sigma = np.asarray(vols, dtype=float)
+    if np.any(sigma <= 0):
+        raise ValueError("波动率须为正")
+    w = np.sqrt(np.maximum(b, 0.0)) / sigma
+    total = w.sum()
+    if total <= 0:
+        raise ValueError("预算全为零，无法归一")
+    return w / total
+
+
 def diagnose(records, budget=(1 / 3, 1 / 3, 1 / 3)) -> Dict:
     """解释“国债权重为何接近 100%”：用当前 250 日波动做解析近似 w ∝ b/σ²。"""
     window = [row for _, row in records[-TRADING_DAYS:]]
     cov = np.asarray(rf.covariance(window), dtype=float)
     vols = np.sqrt(np.diag(cov) * TRADING_DAYS)   # 年化
     b = np.asarray(budget, dtype=float)
-    analytic = (b / (vols ** 2))
-    analytic = analytic / analytic.sum()
+    analytic = analytic_weights(b, vols)
     solved = rf.solve_weights([float(x) for x in b], cov.tolist(), samples=window)
     return {
         "as_of": records[-1][0],
@@ -250,6 +307,18 @@ def main(argv=None) -> int:
         print(f"{name:<34} 年化 {result['annual_return']:>7.2%} 波动 {result['annual_vol']:>6.2%} "
               f"回撤 {result['max_drawdown']:>7.2%} N_eff {result['avg_neff']:>4.2f} "
               f"最大权重 {result['avg_max_weight']:>6.2%} 预算误差 {result['avg_budget_error']:.4f}")
+
+    grid_rows = budget_grid_comparison(records, ["2026-09-30", "2026-10-30"])
+    grid_path = os.path.join(args.out, "constraint_budget_grid.csv")
+    with open(grid_path, "w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(grid_rows[0]))
+        writer.writeheader()
+        writer.writerows(grid_rows)
+    print("预算网格对比：", grid_path)
+    for row in grid_rows:
+        print(f"  {row['date']} 预算 {row['budget']:<9} {row['scheme']:<6} "
+              f"权重 {row['w_stock']:>6.2%}/{row['w_bond']:>6.2%}/{row['w_gold']:>6.2%} "
+              f"偏差 {row['max_budget_deviation']:.4f}")
 
     path = os.path.join(args.out, "constraint_comparison.csv")
     fields = list(rows[0])

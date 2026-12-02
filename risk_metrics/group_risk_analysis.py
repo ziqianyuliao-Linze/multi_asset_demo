@@ -24,6 +24,81 @@ ASSETS = ("510300", "511010", "518880")
 NAMES_CN = {"510300": "股票", "511010": "债券", "518880": "黄金"}
 
 
+DAILY_ALIASES = {
+    "date": ("date", "as_of_date", "trade_date"),
+    "group": ("group",),
+    "nav": ("nav", "ending_nav"),
+    "daily_return": ("daily_return", "ret", "net_return"),
+    "w_stock": ("w_stock", "w_510300", "weight_stock"),
+    "w_bond": ("w_bond", "w_511010", "weight_bond"),
+    "w_gold": ("w_gold", "w_518880", "weight_gold"),
+    "state": ("market_state_label", "state_label", "state"),
+}
+
+REBALANCE_ALIASES = {
+    "date": ("as_of_date", "date"),
+    "group": ("group",),
+    "budget_stock": ("budget_stock", "budget_510300", "b_stock"),
+    "budget_bond": ("budget_bond", "budget_511010", "b_bond"),
+    "budget_gold": ("budget_gold", "budget_518880", "b_gold"),
+    "rc_stock": ("rc_stock", "rc_510300", "risk_contribution_stock"),
+    "rc_bond": ("rc_bond", "rc_511010", "risk_contribution_bond"),
+    "rc_gold": ("rc_gold", "rc_518880", "risk_contribution_gold"),
+    "turnover": ("turnover",),
+    "cost_amount": ("cost_amount", "cost"),
+}
+
+
+def _pick(row: Mapping, key: str, aliases: Mapping) -> float:
+    for name in aliases[key]:
+        if name in row and row[name] not in (None, ""):
+            return row[name]
+    raise KeyError(f"缺少字段 {key}（可接受列名：{aliases[key]}）")
+
+
+def funding_neff(weights: Sequence[float]) -> float:
+    total = sum(w * w for w in weights)
+    return 1.0 / total if total > 0 else float("nan")
+
+
+def load_unified_tables(daily_csv: str, rebalance_csv: str) -> List[Dict]:
+    """读取负责人下发的两张统一结果表：daily_portfolio.csv 与 rebalance_risk.csv。
+
+    风险分析只依赖这两张表，不自行与其他成员另设接口。
+    """
+    daily: Dict[tuple, Dict] = {}
+    with open(daily_csv, newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            key = (str(_pick(row, "date", DAILY_ALIASES))[:10], str(_pick(row, "group", DAILY_ALIASES)))
+            daily[key] = row
+
+    rows: List[Dict] = []
+    with open(rebalance_csv, newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            date = str(_pick(row, "date", REBALANCE_ALIASES))[:10]
+            group = str(_pick(row, "group", REBALANCE_ALIASES))
+            budgets = [float(_pick(row, f"budget_{k}", REBALANCE_ALIASES))
+                       for k in ("stock", "bond", "gold")]
+            rcs = [float(_pick(row, f"rc_{k}", REBALANCE_ALIASES))
+                   for k in ("stock", "bond", "gold")]
+            daily_row = daily.get((date, group), {})
+            w = [float(_pick(daily_row, f"w_{k}", DAILY_ALIASES)) if daily_row else float("nan")
+                 for k in ("stock", "bond", "gold")]
+            rows.append({
+                "group": group, "date": date,
+                "w_stock": w[0], "w_bond": w[1], "w_gold": w[2],
+                "max_weight": max(w) if any(x == x for x in w) else float("nan"),
+                "funding_neff": funding_neff(w) if any(x == x for x in w) else float("nan"),
+                "rc_stock": rcs[0], "rc_bond": rcs[1], "rc_gold": rcs[2],
+                "risk_neff": effective_n(rcs),
+                "max_budget_deviation": max(abs(r - b) for r, b in zip(rcs, budgets)),
+                "state": str(daily_row.get("market_state_label") or daily_row.get("state_label") or "") if daily_row else "",
+                "turnover": float(row.get("turnover") or 0.0),
+                "cost_amount": float(row.get("cost_amount") or row.get("cost") or 0.0),
+            })
+    return rows
+
+
 def effective_n(values: Sequence[float]) -> float:
     total = sum(v * v for v in values)
     return 1.0 / total if total > 0 else float("nan")
@@ -56,6 +131,7 @@ def analyze_group(record: Mapping) -> Dict[str, float]:
         "w_stock": w_values[0], "w_bond": w_values[1], "w_gold": w_values[2],
         "max_weight": max(w_values),
         "weight_neff": effective_n(w_values),
+        "funding_neff": funding_neff(w_values),
         "rc_stock": rc_values[0] if has_rc else float("nan"),
         "rc_bond": rc_values[1] if has_rc else float("nan"),
         "rc_gold": rc_values[2] if has_rc else float("nan"),
@@ -200,9 +276,20 @@ def main(argv=None) -> int:
     parser.add_argument("--chart", default="results/stage3_risk/group_risk.svg")
     parser.add_argument("--matrix", default="data/unified_returns.xlsx")
     parser.add_argument("--horizon", type=int, default=20)
+    parser.add_argument("--daily", default=None, help="统一结果表 daily_portfolio.csv")
+    parser.add_argument("--rebalance", default=None, help="统一结果表 rebalance_risk.csv")
     args = parser.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
+    if args.daily and args.rebalance:
+        rows = load_unified_tables(args.daily, args.rebalance)
+        csv_path = write_csv(rows, os.path.join(args.out, "group_risk_summary.csv"))
+        print(f"统一两表模式：{len(rows)} 条记录 -> {csv_path}")
+        for row in rows:
+            print(f"  {row['group']} {row['date']} 最大权重 {row['max_weight']:.1%} "
+                  f"资金N_eff {row['funding_neff']:.2f} 风险N_eff {row['risk_neff']:.2f} "
+                  f"最大偏差 {row['max_budget_deviation']:.4f}")
+        return 0
     rows = load_runs(args.runs)
     if not rows:
         raise SystemExit("没有找到 group_*.json")

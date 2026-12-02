@@ -74,5 +74,38 @@ class GroupRiskAnalysisTests(unittest.TestCase):
             self.assertLessEqual(row["max_weight"], 1.0)
 
 
+
+
+class UnifiedTableTests(unittest.TestCase):
+    def _write(self, path, header, rows):
+        import csv as _csv
+        with open(path, "w", newline="", encoding="utf-8") as stream:
+            writer = _csv.writer(stream)
+            writer.writerow(header)
+            writer.writerows(rows)
+
+    def test_unified_tables_read(self):
+        import group_risk_analysis as ga
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as tmp:
+            daily = os.path.join(tmp, "daily_portfolio.csv")
+            rebalance = os.path.join(tmp, "rebalance_risk.csv")
+            self._write(daily,
+                        ["date", "group", "nav", "daily_return", "w_stock", "w_bond", "w_gold", "market_state_label"],
+                        [["2026-10-30", "A", 1.02, 0.001, 0.03, 0.96, 0.01, "normal"]])
+            self._write(rebalance,
+                        ["as_of_date", "group", "budget_stock", "budget_bond", "budget_gold",
+                         "rc_stock", "rc_bond", "rc_gold", "turnover", "cost_amount"],
+                        [["2026-10-30", "A", 0.33, 0.34, 0.33, 0.30, 0.35, 0.35, 0.4, 800.0]])
+            rows = ga.load_unified_tables(daily, rebalance)
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertAlmostEqual(row["max_weight"], 0.96, places=9)
+            self.assertAlmostEqual(row["funding_neff"], 1 / (0.03 ** 2 + 0.96 ** 2 + 0.01 ** 2), places=6)
+            self.assertAlmostEqual(row["risk_neff"], 1 / (0.30 ** 2 + 0.35 ** 2 + 0.35 ** 2), places=6)
+            self.assertAlmostEqual(row["max_budget_deviation"], 0.03, places=6)
+            self.assertEqual(row["state"], "normal")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
