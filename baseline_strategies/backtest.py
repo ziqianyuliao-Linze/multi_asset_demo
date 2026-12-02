@@ -55,6 +55,9 @@ from backtest_engine.from_interface import (formal_signals, load_returns,
 from baseline_strategies import portfolio_optimizer as po
 
 STRATEGIES = ("equal_weight", "min_variance", "risk_parity")
+STRATEGY_GROUPS = {
+    "equal_weight": "传统基准", "min_variance": "传统基准", "risk_parity": "传统基准",
+}
 DEFAULT_OUT = "results/baseline"
 DEFAULT_MATRIX = "data/unified_returns.xlsx"
 
@@ -147,16 +150,31 @@ def normalized_nav(led, start=lg.FORMAL_START) -> list[dict]:
     return out
 
 
-def trade_records(led, decisions) -> list[dict]:
-    """每次实际调仓一行：目标权重、成交金额、费用、换手。
+def _concentration(rc_pct: dict[str, float]) -> dict:
+    """由风险贡献占比计算 HHI、有效风险资产数与最大 RC（与 4 号口径一致）。"""
+    vals = np.array([rc_pct[c] for c in po.ASSET_POOL], dtype=float)
+    hhi = float(np.sum(vals ** 2))
+    neff = 1.0 / hhi if hhi > 1e-12 else float(len(po.ASSET_POOL))
+    top = max(rc_pct, key=rc_pct.get)
+    return {"max_rc": float(rc_pct[top]), "max_rc_asset": top,
+            "neff": neff, "hhi": hhi,
+            "concentration_alert": bool(rc_pct[top] > 0.55 or neff < 1.5)}
+
+
+def trade_records(led, decisions, diagnostics, strategy: str) -> list[dict]:
+    """每次实际调仓一行：目标权重、成交金额、费用、换手、风险预算/贡献/集中度。
 
     目标权重取自当期决策（``led.periods[*]["weights"]`` 记的是调仓前的漂移持仓，
     不是目标权重，不能拿来当 target）。成交金额按账本口径反解：
     TradeAmount_i = w_i(V⁻ − F) − A_i⁻，其中
     A_i⁻ = 成交前持仓 = 期初权重 × 期初净值 × (1 + 当日收益)
     （账本里 ``actual_weights`` 是收益发生前的权重，必须再叠加当日漂移才等于成交前市值）。
+
+    风险贡献 RC 来自当期协方差求解诊断；风险预算取账本有效预算；预算偏差
+    dev_i = RC_i% − b_i。资金权重、风险预算、风险贡献三列分开，不互相替代。
     """
     by_date = {r["date"]: r for r in led.rows}
+    diag_by_signal = {p["signal_date"]: p for p in diagnostics["periods"]}
     out = []
     for period in led.periods:
         row = by_date.get(period["trade_date"])
@@ -169,9 +187,20 @@ def trade_records(led, decisions) -> list[dict]:
                    - row["actual_weights"][c] * row["beginning_nav"]
                    * (1.0 + row["asset_returns"][c])
                    for c in po.ASSET_POOL}
+        diag = diag_by_signal.get(period["signal_date"])
+        rc_pct = diag["risk_contribution_ratio"] if diag else {c: None for c in po.ASSET_POOL}
+        budget = row.get("effective_budget", {c: None for c in po.ASSET_POOL})
+        dev = ({c: (float(rc_pct[c]) - float(budget[c])
+                    if rc_pct[c] is not None and budget.get(c) is not None else None)
+                for c in po.ASSET_POOL}
+               if diag else {c: None for c in po.ASSET_POOL})
+        conc = _concentration(rc_pct) if diag else {f: None for f in
+               ("max_rc", "max_rc_asset", "neff", "hhi", "concentration_alert")}
         out.append({
             "trade_date": period["trade_date"],
             "signal_date": period["signal_date"],
+            "strategy": strategy,
+            "group": STRATEGY_GROUPS[strategy],
             "status": period["status"],
             "target_510300": target["510300"], "target_511010": target["511010"],
             "target_518880": target["518880"],
@@ -179,6 +208,11 @@ def trade_records(led, decisions) -> list[dict]:
             "amount_518880": amounts["518880"],
             "pre_trade_nav": pre_trade, "cost_amount": fee, "turnover": row["turnover"],
             "cost_rate": row["cost_rate"],
+            **{f"budget_{c}": budget.get(c) for c in po.ASSET_POOL},
+            **{f"rc_{c}": rc_pct[c] for c in po.ASSET_POOL},
+            **{f"dev_{c}": dev[c] for c in po.ASSET_POOL},
+            **conc,
+            "market_state": "", "market_state_label": "",
         })
     return out
 
@@ -226,24 +260,27 @@ def _write_csv(path: Path, rows: list[dict], digits=10):
                              for k, v in row.items()})
 
 
-def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_meta) -> dict:
+def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_meta,
+                    start=lg.FORMAL_START) -> dict:
     """落盘一个策略的全部记录，返回指标字典。"""
     out_dir.mkdir(parents=True, exist_ok=True)
-    nav_rows = normalized_nav(led)
+    nav_rows = normalized_nav(led, start=start)
     _write_csv(out_dir / f"nav_{strategy}.csv", nav_rows, digits=10)
 
     weight_rows = [{"date": r["date"], "nav": r["ending_nav"],
                     **{c: r["actual_weights"][c] for c in po.ASSET_POOL}}
-                   for r in led.rows if r["date"] >= lg.FORMAL_START]
+                   for r in led.rows if r["date"] >= start]
     _write_csv(out_dir / f"weights_{strategy}.csv", weight_rows, digits=10)
 
-    _write_csv(out_dir / f"trades_{strategy}.csv", trade_records(led, decisions), digits=6)
+    rebalance_rows = trade_records(led, decisions, diagnostics, strategy)
+    _write_csv(out_dir / f"trades_{strategy}.csv", rebalance_rows, digits=6)
+    _write_csv(out_dir / f"rebalance_risk_{strategy}.csv", rebalance_rows, digits=10)
 
     with open(out_dir / f"ledger_{strategy}.jsonl", "w", encoding="utf-8") as f:
         for record in led.to_rows(group=strategy):
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    metrics = strategy_metrics(led, strategy, diagnostics, data_meta)
+    metrics = strategy_metrics(led, strategy, diagnostics, data_meta, start=start)
     with open(out_dir / f"metrics_{strategy}.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, ensure_ascii=False, indent=2, allow_nan=False)
     return metrics
@@ -327,7 +364,8 @@ def run_all(strategies=STRATEGIES, out_dir=DEFAULT_OUT, path=None,
     for strategy in strategies:
         t0 = time.perf_counter()
         led, decisions, diagnostics = run_one(strategy, dates, returns, path=path, start=start)
-        metrics = export_strategy(led, strategy, decisions, diagnostics, out, data_meta)
+        metrics = export_strategy(led, strategy, decisions, diagnostics, out, data_meta,
+                                  start=start)
         results[strategy] = metrics
         elapsed = round(time.perf_counter() - t0, 2)
         log["strategies"][strategy] = {

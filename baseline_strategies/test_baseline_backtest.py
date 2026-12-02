@@ -40,7 +40,7 @@ def run(tmp_path_factory):
     led, decisions, diag = bt.run_one("equal_weight", dates, returns, path=str(MATRIX))
     metrics = bt.export_strategy(led, "equal_weight", decisions, diag, out,
                                 bt.data_fingerprint(str(MATRIX)))
-    trades = bt.trade_records(led, decisions)
+    trades = bt.trade_records(led, decisions, diag, "equal_weight")
     return {"out": out, "dates": dates, "decisions": decisions, "diag": diag,
             "led": led, "metrics": metrics, "trades": trades}
 
