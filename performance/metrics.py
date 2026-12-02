@@ -4,10 +4,15 @@
 对象换成统一结果表（daily_portfolio.csv 的行），便于 5 号模型策略与 3 号基准策略
 走同一条绩效流水线：
 
-- 起点：start 日成交前净值归一为 1.0，首日收益 = 当日期末净值 / 成交前净值 − 1
+- 起点：start 日成交前净值归一为 1.0，首日收益 = 当日期末净值 / 期初净值 − 1
   （不把成交前的市场收益算进正式区间）；
 - 年化：250 个交易日；夏普扣 1.5% 年化无风险利率；
-- CVaR95：最近 250 日净收益，12 笔全额 + 第 13 笔半额，除以 12.5（口径 7.4）；
+- CVaR95 保留两套口径：
+  * ``cvar_95_recent250``：反馈口径，最近 250 日净收益，12 笔全额 + 第 13 笔半额，
+    除以 12.5（口径 7.4）；
+  * ``cvar_95_full_sample``：全样本口径，按实际样本数量 n 取 5% 尾部，尾部厚度
+    k = 0.05n；不足一笔时取最劣一笔，完整尾部笔数全额计入、剩余小数笔按权重计入，
+    再除以 k；该指标只用于正式样本尾部对比，不替代反馈窗口 CVaR。
 - 换手率：单边 Σ|TradeAmount| / (2V⁻)，年化换手 = 累计换手 × 250 / 天数；
 - 最大回撤、Calmar、月度胜率均在归一净值序列上计算。
 
@@ -39,13 +44,42 @@ def _max_drawdown(navs: list[float]) -> float:
     return mdd
 
 
-def _cvar_95(rets: list[float]) -> float:
+def _cvar_tail(losses: list[float], tail_count: float) -> tuple[float, float]:
+    """按给定尾部厚度计算 CVaR；losses 已按损失从大到小排序。"""
+    losses = [max(0.0, float(x)) for x in losses]
+    if not losses or tail_count <= 0:
+        return 0.0, 0.0
+    tail_count = min(tail_count, float(len(losses)))
+    full = math.floor(tail_count)
+    partial = tail_count - full
+    if full == 0:
+        weighted = partial * losses[0]
+        used = 1
+    else:
+        weighted = math.fsum(losses[:full])
+        used = full
+        if partial > 1e-12 and full < len(losses):
+            weighted += partial * losses[full]
+            used += partial
+    return weighted / tail_count, used
+
+
+def cvar_95_recent250(rets: list[float]) -> dict:
     """口径 7.4：最近 250 日，12 笔全额 + 第 13 笔半额，除以 12.5。"""
     window = rets[-C.TRADING_DAYS:]
     losses = sorted(-r for r in window)[::-1]
     if len(losses) < 13:
-        return 0.0
-    return (math.fsum(losses[:12]) + 0.5 * losses[12]) / 12.5
+        return {"value": 0.0, "days": len(window), "tail_count": 0.0}
+    value, used = _cvar_tail(losses, 12.5)
+    return {"value": value, "days": len(window), "tail_count": used}
+
+
+def cvar_95_full_sample(rets: list[float]) -> dict:
+    """全样本 CVaR95：尾部厚度按实际样本数量 n × 5% 计算。"""
+    losses = sorted(-r for r in rets)[::-1]
+    tail_count = max(1.0, 0.05 * len(losses))
+    value, used = _cvar_tail(losses, tail_count)
+    return {"value": value, "days": len(losses), "tail_count": used}
 
 
 def _aligned_rows(rows: list[dict], start: str) -> list[dict]:
@@ -56,14 +90,14 @@ def _aligned_rows(rows: list[dict], start: str) -> list[dict]:
 def nav_series(rows: list[dict], start: str = C.EVAL_START) -> dict:
     """返回归一净值序列与回撤序列，供绘图与一致性核对。
 
-    返回 {"dates", "nav", "drawdown", "net_return"}；起点日成交前净值 = 1.0。
+    返回 {"dates", "nav", "drawdown", "net_return"}；起点日期初净值 = 1.0。
     """
     rows = _aligned_rows(rows, start)
     if not rows:
         raise ValueError(f"绩效区间 {start} 之后没有交易日数据")
-    base = rows[0].get("pre_trade_nav") or rows[0].get("beginning_nav")
+    base = rows[0].get("beginning_nav") or rows[0].get("pre_trade_nav")
     if base is None or not math.isfinite(base) or base <= 0:
-        raise ValueError("起点日缺少有效的成交前/期初净值，无法归一")
+        raise ValueError("起点日缺少有效的期初/成交前净值，无法归一")
 
     rets = [rows[0]["ending_nav"] / base - 1.0]
     navs = [1.0, 1.0 * (1.0 + rets[0])]
@@ -81,7 +115,7 @@ def nav_series(rows: list[dict], start: str = C.EVAL_START) -> dict:
 
 
 def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
-                    strategy: str = "", data_source: str = "") -> dict:
+                    strategy: str = "", data_source: str = "", mode: str = C.MODE_MOCK) -> dict:
     """计算单一策略的正式绩效指标。
 
     rows: daily_portfolio.csv 行（见 contract.DAILY_PORTFOLIO_FIELDS）。
@@ -90,9 +124,9 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
     rows = _aligned_rows(rows, start)
     if not rows:
         raise ValueError(f"绩效区间 {start} 之后没有交易日数据")
-    base = rows[0].get("pre_trade_nav") or rows[0].get("beginning_nav")
+    base = rows[0].get("beginning_nav") or rows[0].get("pre_trade_nav")
     if base is None or not math.isfinite(base) or base <= 0:
-        raise ValueError("起点日缺少有效的成交前/期初净值，无法归一")
+        raise ValueError("起点日缺少有效的期初/成交前净值，无法归一")
 
     rets = [rows[0]["ending_nav"] / base - 1.0]
     navs = [1.0, 1.0 * (1.0 + rets[0])]
@@ -119,6 +153,9 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
     rebalances = sum(1 for r in rows
                      if float(r["turnover"]) > 1e-12 or float(r["cost_amount"]) > 0)
 
+    cvar_recent = cvar_95_recent250(rets)
+    cvar_full = cvar_95_full_sample(rets)
+
     last = rows[-1]
     final_w = {c: last.get(f"w_{c}") for c in C.ASSET_CODES}
 
@@ -126,6 +163,7 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
     return {
         "strategy": strategy,
         "label": meta["label"], "group": meta["group"], "kind": meta["kind"],
+        "mode": mode, "data_source": data_source,
         "start_date": rows[0]["date"], "end_date": rows[-1]["date"], "days": n,
         "end_nav": navs[-1], "total_return": navs[-1] - 1.0,
         "annual_return": annual, "annual_vol": vol,
@@ -133,7 +171,12 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
                    if excess_vol > 0 else 0.0),
         "max_drawdown": mdd,
         "calmar": (annual / abs(mdd)) if mdd < 0 else 0.0,
-        "cvar_95": _cvar_95(rets),
+        "cvar_95_recent250": cvar_recent["value"],
+        "cvar_95_full_sample": cvar_full["value"],
+        "cvar_recent_days": cvar_recent["days"],
+        "cvar_recent_tail_count": cvar_recent["tail_count"],
+        "cvar_full_days": cvar_full["days"],
+        "cvar_full_tail_count": cvar_full["tail_count"],
         "monthly_win_rate": win_rate,
         "total_cost": total_cost, "total_turnover": total_turnover,
         "annual_turnover": total_turnover * C.TRADING_DAYS / n,
@@ -141,5 +184,4 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
         "final_weight_510300": final_w["510300"],
         "final_weight_511010": final_w["511010"],
         "final_weight_518880": final_w["518880"],
-        "data_source": data_source,
     }
