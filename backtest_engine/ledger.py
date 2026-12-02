@@ -242,7 +242,7 @@ def _next_trading_day(signal, dates, index):
 def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
                  rate=COST_RATE, mode="continuous", lot=LOT, group="A",
                  warm_start=None, bounds=None, signals=None,
-                 warm_start_date=WARM_START_DATE):
+                 warm_start_date=WARM_START_DATE, initial_budget=None):
     """returns: {代码: [每日收益]}；plan: {成交日: {代码: 目标权重} 或
     {"weights":..., "budget":..., "signal_date":...}}。
 
@@ -253,6 +253,9 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
     warm_start_date: 暖启动建仓日，只在 mode="lots" 且给了 warm_start 时用于取价。
                 必须不晚于首个交易日，且 prices 里必须有这一天的收盘价，
                 否则抛 InputError，绝不退用首个交易日价格。
+    initial_budget: 暖启动阶段的有效风险预算（可选）。给定时与初始资金权重分开，
+                首期决策给出 budget 后自该期起覆盖；未给时沿用旧口径
+                （有 warm_start 用 warm_start，否则等权预算）。
     无 warm_start 且首期决策未给 budget 时，有效风险预算按三资产等权起步，
     不会输出三个 0；某期决策给出 budget 后自该期起覆盖。
     bounds:     权重区间，默认 (0.0, 1.0)（主实验不设 5%–60% 限制）。
@@ -298,7 +301,13 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
                        "cost_rate": float(rate), "bounds": [low, high],
                        "warm_start": None if warm_start is None else dict(warm_start),
                        "warm_start_date": None if warm_start is None else warm_start_date,
+                       "initial_budget": None if initial_budget is None else dict(initial_budget),
                        "signals": None if signals is None else list(signals)})
+
+    if initial_budget is not None:
+        _check_weights(initial_budget, (0.0, 1.0), "初始风险预算")
+        if any(initial_budget[c] <= 0 for c in CODES):
+            raise InputError("初始风险预算必须全部为正")
 
     cash = float(initial)
     value = {c: 0.0 for c in CODES}
@@ -335,12 +344,18 @@ def run_backtest(returns, plan, dates, prices=None, initial=INITIAL_CAPITAL,
             value = {c: float(initial) * warm_start[c] for c in CODES}
             cash = float(initial) - math.fsum(value.values())
             current_weights = dict(warm_start)
-        effective_budget = dict(warm_start)
+        effective_budget = (
+            dict(initial_budget) if initial_budget is not None else dict(warm_start)
+        )
     else:
         current_weights = {c: 0.0 for c in CODES}
         # 没有暖启动持仓时，风险预算同样不能从三个 0 起步（评审第 3 条）：
         # 首期决策没给 budget 就按等权预算生效，之后某期给出 budget 再覆盖。
-        effective_budget = dict(WARM_START_WEIGHTS)
+        effective_budget = (
+            dict(initial_budget)
+            if initial_budget is not None
+            else dict(WARM_START_WEIGHTS)
+        )
 
     prev_nav = float(initial)
     applied_any = False

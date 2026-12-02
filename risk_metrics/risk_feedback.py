@@ -257,6 +257,11 @@ def drawdown_attribution(path, records):
     if peak_index == 0:
         start_index = dates.index(rows[0]['date']) - 1
         start = dates[start_index] if start_index >= 0 else None
+    elif peak_index >= len(rows):
+        # 截止日净值就是历史峰值：当前没有回撤，区间为空，用 None 表示。
+        # 否则 rows[peak_index - 1] 会退化成 end 当日，形成 start == end 的
+        # 非法区间（1号 validate_drawdown_attribution 会拒收）。
+        start = None
     else:
         start = rows[peak_index - 1]['date']
     totals = [0.0] * 4

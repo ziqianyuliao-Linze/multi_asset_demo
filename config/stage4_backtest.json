@@ -1,0 +1,38 @@
+{
+  "version": "stage4-v1",
+  "_note": "All values are configurable. start_date/end_date will be finalised by member 2; weight_bounds by member 4. null means 'use the available frozen-data range' for dates and 'main experiment 0<=w<=1' for bounds.",
+  "mode": "offline",
+  "allow_live_api": false,
+  "backtest": {
+    "start_date": null,
+    "end_date": null,
+    "min_signal_history_observations": 500,
+    "weight_bounds": null,
+    "solver_max_iter": 200
+  },
+  "initial_conditions": {
+    "initial_nav": 1000000.0,
+    "initial_weights": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "initial_risk_budget": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    }
+  },
+  "execution": {
+    "cost_rate_one_way": 0.0003,
+    "risk_window_days": 250,
+    "t_plus_one": true
+  },
+  "output": {
+    "root": "results/stage4",
+    "run_id": null,
+    "save_daily": true,
+    "save_per_group": true,
+    "checkpoint_every_group": true
+  }
+}
