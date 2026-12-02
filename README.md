@@ -63,3 +63,29 @@ Stage 4: Complete Backtesting and Comparison
 Stage 5: Results Analysis and Research Improvement
 
 Stage 6: Paper Writing and Finalization
+
+## 7. Stage 4 Offline Integration and Verification
+
+```bash
+# 1. 完整 135 期离线回测（A–D，Offline 模式，不调用真实 API）
+python -m stage4.run_batch --config config/stage4_backtest.json --mode offline
+
+# 2. 复用 checkpoint 重新导出七策略结果（不重跑决策）
+python -m stage4.run_batch --re-export results/stage4_integration_20261203/offline_A-D_20261203
+
+# 3. 七策略统一绩效与三张绩效图（Offline）
+python -m performance.run_performance --mode offline \
+  --backtest-dir results/baseline_integration_20261203 \
+  --daily-dir results/stage4_integration_20261203/offline_A-D_20261203 \
+  --out results/performance_reexport_20261203
+
+# 4. A–D 权重/预算/风险贡献/状态/成本研究图表
+python scripts/run_stage4_research_analysis.py
+
+# 5. 只读核验与测试
+python scripts/verify_stage4_integration.py
+python -m pytest -q
+```
+
+Offline 结果与图表仅用于系统联调，标题统一标注 `[Offline 离线联调结果]`，不得作为
+正式真实模型实验结论。正式结果需使用 `--mode formal` 并通过 Formal 完整性门禁。

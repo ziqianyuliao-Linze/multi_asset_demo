@@ -9,10 +9,10 @@
     1. 数据：data/unified_returns.xlsx（2 号冻结矩阵），250 日滚动窗口；
     2. 信号：各完整月份最后一个共同交易日（月末信号日）；
     3. 成交：信号日次一共同交易日收盘成交（backtest_engine.ledger.run_backtest）；
-    4. 暖启动：2013-07-29 收盘三资产等权，2014-12-01 首次成交（口径 9.2）；
+    4. 暖启动：2013-07-29 收盘三资产等权，2015-09-01 首次成交（与 A–D 同区间）；
     5. 成本：买卖双边各 0.03%，按隐式方程 F = 0.0003·Σ|w_i(V⁻−F) − A_i⁻| 求解；
     6. 初始资金 100 万；权重仅受 0≤w≤1、Σw=1 约束，不设 5%–60% 限仓；
-    7. 绩效：2014-12-01 成交前净值归一，夏普扣 1.5% 年化无风险利率，
+    7. 绩效：2015-09-01 成交前净值归一，夏普扣 1.5% 年化无风险利率，
        CVaR 按 7.4 的 250 日 12.5 笔口径（backtest_engine.ledger.summarize_formal）。
 
     协方差由本模块的 portfolio_optimizer 在窗口内自算（第二阶段整改要求 4），
@@ -60,12 +60,15 @@ STRATEGY_GROUPS = {
 }
 DEFAULT_OUT = "results/baseline"
 DEFAULT_MATRIX = "data/unified_returns.xlsx"
+# 七策略统一初始条件：基准与 A–D 使用同一正式区间（首信号 2015-08-31、
+# 首成交 2015-09-01），预热期持仓路径一致；不改 backtest_engine 的历史默认值。
+BASELINE_START = "2015-09-01"
 
 
 # --------------------------------------------------------------------------- #
 # 一、逐期生成决策（每个月末信号日一套权重）
 # --------------------------------------------------------------------------- #
-def build_decisions(dates, strategy, start=lg.FORMAL_START, window_days=po.WINDOW_DAYS,
+def build_decisions(dates, strategy, start=BASELINE_START, window_days=po.WINDOW_DAYS,
                     path=None) -> tuple[dict, dict]:
     """按月末信号日逐期求解基准权重。
 
@@ -126,7 +129,7 @@ def build_decisions(dates, strategy, start=lg.FORMAL_START, window_days=po.WINDO
 # --------------------------------------------------------------------------- #
 # 二、名义净值与调仓明细
 # --------------------------------------------------------------------------- #
-def normalized_nav(led, start=lg.FORMAL_START) -> list[dict]:
+def normalized_nav(led, start=BASELINE_START) -> list[dict]:
     """以 start 日成交前净值为 1.0 重新归一（与 summarize_formal 完全一致）。"""
     rows = [r for r in led.rows if r["date"] >= start]
     if not rows:
@@ -162,7 +165,7 @@ def _concentration(rc_pct: dict[str, float]) -> dict:
 
 
 def trade_records(led, decisions, diagnostics, strategy: str) -> list[dict]:
-    """每次实际调仓一行：目标权重、成交金额、费用、换手、风险预算/贡献/集中度。
+    """每次实际调仓一行：目标权重、成交金额、费用、换手、风险贡献/集中度。
 
     目标权重取自当期决策（``led.periods[*]["weights"]`` 记的是调仓前的漂移持仓，
     不是目标权重，不能拿来当 target）。成交金额按账本口径反解：
@@ -170,8 +173,10 @@ def trade_records(led, decisions, diagnostics, strategy: str) -> list[dict]:
     A_i⁻ = 成交前持仓 = 期初权重 × 期初净值 × (1 + 当日收益)
     （账本里 ``actual_weights`` 是收益发生前的权重，必须再叠加当日漂移才等于成交前市值）。
 
-    风险贡献 RC 来自当期协方差求解诊断；风险预算取账本有效预算；预算偏差
-    dev_i = RC_i% − b_i。资金权重、风险预算、风险贡献三列分开，不互相替代。
+    传统基准**没有适用的风险预算目标**：``target_budget_*`` / ``smoothed_budget_*`` /
+    ``budget_*`` / ``dev_*`` 一律留空，绝不把账本占位预算当成风险预算。
+    风险贡献 ``rc_*`` 来自当期协方差求解诊断（目标权重在同一信号日协方差下的占比）；
+    ``rc_before_*`` 不在基准算法中计算，留空而不伪造。
     """
     by_date = {r["date"]: r for r in led.rows}
     diag_by_signal = {p["signal_date"]: p for p in diagnostics["periods"]}
@@ -189,30 +194,39 @@ def trade_records(led, decisions, diagnostics, strategy: str) -> list[dict]:
                    for c in po.ASSET_POOL}
         diag = diag_by_signal.get(period["signal_date"])
         rc_pct = diag["risk_contribution_ratio"] if diag else {c: None for c in po.ASSET_POOL}
-        budget = row.get("effective_budget", {c: None for c in po.ASSET_POOL})
-        dev = ({c: (float(rc_pct[c]) - float(budget[c])
-                    if rc_pct[c] is not None and budget.get(c) is not None else None)
-                for c in po.ASSET_POOL}
-               if diag else {c: None for c in po.ASSET_POOL})
+        w = [float(target[c]) for c in po.ASSET_POOL]
+        w_hhi = sum(x * x for x in w)
         conc = _concentration(rc_pct) if diag else {f: None for f in
                ("max_rc", "max_rc_asset", "neff", "hhi", "concentration_alert")}
         out.append({
-            "trade_date": period["trade_date"],
+            "as_of_date": period["signal_date"],
             "signal_date": period["signal_date"],
+            "trade_date": period["trade_date"],
             "strategy": strategy,
             "group": STRATEGY_GROUPS[strategy],
+            "decision_status": "ok" if diag else "",
+            "ledger_period_status": period["status"],
             "status": period["status"],
-            "target_510300": target["510300"], "target_511010": target["511010"],
-            "target_518880": target["518880"],
-            "amount_510300": amounts["510300"], "amount_511010": amounts["511010"],
-            "amount_518880": amounts["518880"],
+            "market_state": "", "market_state_label": "",
+            "strategic_status": "", "tactical_status": "", "confidence": "",
+            **{f"target_budget_{c}": None for c in po.ASSET_POOL},
+            **{f"smoothed_budget_{c}": None for c in po.ASSET_POOL},
+            **{f"budget_{c}": None for c in po.ASSET_POOL},
+            **{f"target_{c}": target[c] for c in po.ASSET_POOL},
+            **{f"w_{c}": target[c] for c in po.ASSET_POOL},
+            **{f"amount_{c}": amounts[c] for c in po.ASSET_POOL},
             "pre_trade_nav": pre_trade, "cost_amount": fee, "turnover": row["turnover"],
             "cost_rate": row["cost_rate"],
-            **{f"budget_{c}": budget.get(c) for c in po.ASSET_POOL},
+            **{f"rc_before_{c}": None for c in po.ASSET_POOL},
             **{f"rc_{c}": rc_pct[c] for c in po.ASSET_POOL},
-            **{f"dev_{c}": dev[c] for c in po.ASSET_POOL},
+            **{f"dev_{c}": None for c in po.ASSET_POOL},
             **conc,
-            "market_state": "", "market_state_label": "",
+            "weight_neff": 1.0 / w_hhi if w_hhi > 1e-12 else None,
+            "risk_neff": conc.get("neff"),
+            "max_weight": max(w),
+            "budget_deviation": None,
+            "fallback_used": False, "fallback_action": "none", "fallback_reason": "",
+            "mode": "", "data_source": "benchmark_ledger",
         })
     return out
 
@@ -220,7 +234,7 @@ def trade_records(led, decisions, diagnostics, strategy: str) -> list[dict]:
 # --------------------------------------------------------------------------- #
 # 三、指标
 # --------------------------------------------------------------------------- #
-def strategy_metrics(led, strategy, diagnostics, data_meta, start=lg.FORMAL_START) -> dict:
+def strategy_metrics(led, strategy, diagnostics, data_meta, start=BASELINE_START) -> dict:
     """summarize_formal 的正式绩效 + 回测规模与成本占比等补充字段。"""
     summary = lg.summarize_formal(led, start=start)
     rows = [r for r in led.rows if r["date"] >= start]
@@ -261,7 +275,7 @@ def _write_csv(path: Path, rows: list[dict], digits=10):
 
 
 def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_meta,
-                    start=lg.FORMAL_START) -> dict:
+                    start=BASELINE_START) -> dict:
     """落盘一个策略的全部记录，返回指标字典。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     nav_rows = normalized_nav(led, start=start)
@@ -334,7 +348,7 @@ def _versions() -> dict:
 # --------------------------------------------------------------------------- #
 # 六、主流程
 # --------------------------------------------------------------------------- #
-def run_one(strategy, dates=None, returns=None, path=None, start=lg.FORMAL_START):
+def run_one(strategy, dates=None, returns=None, path=None, start=BASELINE_START):
     """单策略：算决策 → 跑账本。返回 (led, decisions, diagnostics)。"""
     if dates is None or returns is None:
         dates, returns = load_returns(path)
@@ -344,7 +358,7 @@ def run_one(strategy, dates=None, returns=None, path=None, start=lg.FORMAL_START
 
 
 def run_all(strategies=STRATEGIES, out_dir=DEFAULT_OUT, path=None,
-            start=lg.FORMAL_START, rate=None) -> dict:
+            start=BASELINE_START, rate=None) -> dict:
     """跑指定策略集合，落盘全部产物，返回 {策略: 指标}。"""
     if rate is not None and float(rate) != lg.COST_RATE:
         raise ValueError(f"交易成本必须使用项目统一口径 {lg.COST_RATE}，收到 {rate!r}")
@@ -398,7 +412,7 @@ def main():
     parser.add_argument("--path", default=None, help="冻结矩阵路径，默认 data/unified_returns.xlsx")
     parser.add_argument("--strategies", default=",".join(STRATEGIES),
                         help="逗号分隔，默认三条全跑")
-    parser.add_argument("--start", default=lg.FORMAL_START, help="正式绩效起点")
+    parser.add_argument("--start", default=BASELINE_START, help="正式绩效起点")
     args = parser.parse_args()
 
     picked = tuple(s.strip() for s in args.strategies.split(",") if s.strip())

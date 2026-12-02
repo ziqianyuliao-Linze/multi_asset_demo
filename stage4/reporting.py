@@ -26,7 +26,14 @@ from pathlib import Path
 from backtest_engine.ledger import COST_RATE, RISK_FREE_ANNUAL, summarize_formal
 from baseline_strategies.backtest import normalized_nav
 from interfaces.data_schema import ASSET_CODES
+from performance.contract import (
+    DATA_SOURCE_DAILY,
+    DATA_SOURCE_LEDGER,
+    GROUP_STRATEGY,
+)
 from risk_metrics.risk_feedback import HOLDING_COLUMNS
+
+from .research_risk import empty_research_risk
 
 
 def sha256_file(path: Path) -> str:
@@ -214,45 +221,134 @@ def _market_states(records) -> dict:
     return states
 
 
+def _label_map(labels) -> dict:
+    """Normalise a label table to ``signal_date -> market_state_label``."""
+
+    if labels is None:
+        return {}
+    if isinstance(labels, dict):
+        return {str(key): str(value) for key, value in labels.items()}
+    return {
+        str(item["signal_date"]): str(item["market_state_label"])
+        for item in labels
+        if item.get("signal_date") is not None
+    }
+
+
+def _end_weights(row, target=None) -> dict:
+    """Day-end weights from the real ledger.
+
+    ``actual_weights`` is the pre-return weight, so it cannot be exported as the
+    day-end weight.  On an applied rebalance the ledger holds exactly the target
+    weights after the fee; on every other day the weights drift with the day's
+    asset returns and are renormalised by the gross return.
+    """
+
+    if target is not None:
+        return {code: float(target[code]) for code in ASSET_CODES}
+    scale = 1.0 + float(row["gross_return"])
+    if scale <= 0:
+        raise ValueError(f"{row['date']} gross return is not positive")
+    return {
+        code: float(row["actual_weights"][code])
+        * (1.0 + float(row["asset_returns"][code])) / scale
+        for code in ASSET_CODES
+    }
+
+
 def write_daily_portfolio(ledgers, records, out_dir: Path, formal_start,
-                          effective_end) -> None:
-    """One portfolio row per (date, group) covering the formal NAV period."""
+                          effective_end, labels=None, mode="",
+                          data_source=DATA_SOURCE_DAILY) -> None:
+    """One portfolio row per (date, group) covering the formal NAV period.
+
+    ``w_begin_*`` is the pre-return (previous close) weight; ``w_*`` is the
+    computed day-end weight, including the last trading day.  ``daily_return``
+    is exactly the ledger ``net_return`` (real trading ledger).  The NAV is
+    anchored to the formal-start pre-trade NAV = 1, and ``evaluation_return``
+    is the series used by every formal performance metric: the first day is
+    ``ending_nav / pre_trade_nav - 1`` (trade-day close from the anchor) and
+    every later day is the ledger ``net_return``, so
+    ``prod(1 + evaluation_return) == nav`` over the whole window.
+    """
 
     states = _market_states(records)
+    label_table = _label_map(labels)
+    targets = {}
+    signal_dates = sorted({record["signal_date"] for record in records})
+    for record in records:
+        group = record["group"]
+        if record.get("ledger_period_status") == "applied":
+            targets.setdefault(group, {})[record["trade_date"]] = record["target_weights"]
+
     rows = []
     for group, ledger in ledgers.items():
-        base_row = next(row for row in ledger.rows if row["date"] >= formal_start)
-        base_nav = base_row["pre_trade_nav"]
+        window = [
+            row for row in ledger.rows
+            if row["date"] >= formal_start and row["date"] <= effective_end
+        ]
+        if not window:
+            raise ValueError(f"{group} has no rows in the formal window")
+        base_nav = window[0]["pre_trade_nav"]
         if base_nav <= 0:
             raise ValueError(f"{group} formal start pre-trade NAV must be positive")
+        group_targets = targets.get(group, {})
+        nav = 1.0
         current_state = ""
-        for row in ledger.rows:
-            if row["date"] < formal_start or row["date"] > effective_end:
-                continue
+        current_signal = ""
+        signal_index = -1
+        for index, row in enumerate(window):
+            # 逐日表取“不晚于当日的最近信号日”标签，而不是等到成交日才切换。
+            while (signal_index + 1 < len(signal_dates)
+                   and signal_dates[signal_index + 1] <= row["date"]):
+                signal_index += 1
+            if signal_index >= 0:
+                current_signal = signal_dates[signal_index]
             current_state = states.get(group, {}).get(row["date"], current_state)
+            if index == 0:
+                evaluation_return = row["ending_nav"] / base_nav - 1.0
+            else:
+                evaluation_return = row["net_return"]
+            nav *= 1.0 + evaluation_return
+            target = group_targets.get(row["date"])
+            end_weights = _end_weights(row, target)
             item = {
                 "date": row["date"],
+                "strategy": GROUP_STRATEGY[group],
                 "group": group,
                 "beginning_nav": row["beginning_nav"],
                 "pre_trade_nav": row["pre_trade_nav"],
                 "ending_nav": row["ending_nav"],
-                "nav": row["ending_nav"] / base_nav,
+                "nav": nav,
                 "gross_return": row["gross_return"],
                 "net_return": row["net_return"],
+                "daily_return": row["net_return"],
+                "evaluation_return": evaluation_return,
                 "cost_amount": row["cost_amount"],
                 "cost_rate": row["cost_rate"],
                 "turnover": row["turnover"],
+                "is_rebalance": float(row["turnover"]) > 0.0,
             }
             for code in ASSET_CODES:
-                item[f"w_{code}"] = row["actual_weights"][code]
+                item[f"ret_{code}"] = row["asset_returns"][code]
             for code in ASSET_CODES:
-                item[f"budget_{code}"] = row["effective_budget"][code]
-            item["signal_date"] = row.get("signal_date")
-            item["fallback_status"] = row.get("fallback_status")
+                item[f"w_begin_{code}"] = row["actual_weights"][code]
+            for code in ASSET_CODES:
+                item[f"w_{code}"] = end_weights[code]
+            for code in ASSET_CODES:
+                item[f"budget_{code}"] = row["effective_budget"].get(code)
+            for code in ASSET_CODES:
+                item[f"rc_{code}"] = None
+            for code in ASSET_CODES:
+                item[f"dev_{code}"] = None
+            item.update(empty_research_risk())
             item["market_state"] = current_state
-            item["market_state_label"] = ""
+            item["market_state_label"] = label_table.get(current_signal, "")
+            item["mode"] = mode
+            item["data_source"] = data_source
+            item["signal_date"] = current_signal
+            item["fallback_status"] = row.get("fallback_status")
             rows.append(item)
-    rows.sort(key=lambda item: (item["date"], item["group"]))
+    rows.sort(key=lambda item: (item["date"], list(GROUP_STRATEGY).index(item["group"])))
     _write_csv(Path(out_dir) / "daily_portfolio.csv", rows, digits=10)
 
 
@@ -266,9 +362,19 @@ def _flatten(prefix, value, target) -> None:
         target[prefix] = value
 
 
-def write_rebalance_risk(records, out_dir: Path) -> None:
-    """One risk row per (cycle, group) rebalance, using existing field names."""
+def write_rebalance_risk(records, out_dir: Path, research=None, labels=None,
+                         mode="", data_source=DATA_SOURCE_LEDGER) -> None:
+    """One risk row per (cycle, group) rebalance.
 
+    Budgets are exported in three separate columns: ``target_budget_*`` (raw
+    model), ``smoothed_budget_*`` (smoothed proposal) and ``budget_*`` (the
+    effective budget actually applied).  Risk contributions keep the raw model
+    feedback under its original ``feedback_*`` names and export the independent
+    ex-post research fields as ``rc_before_*`` / ``rc_*`` / ``dev_*``.
+    """
+
+    research = research or {}
+    label_table = _label_map(labels)
     base_rows = []
     feedback_rows = []
     ordered_records = sorted(
@@ -278,42 +384,73 @@ def write_rebalance_risk(records, out_dir: Path) -> None:
         decision = record.get("decision") or {}
         trade = record.get("trade") or {}
         state_after = record.get("state_after") or {}
+        state_context = record.get("state_context") or {}
+        strategic = (state_context.get("strategic") or {}).get("status")
+        tactical = (state_context.get("tactical") or {}).get("status")
+        raw_budget = decision.get("risk_budget") or {}
+        smoothed_budget = record.get("smoothed_risk_budget") or {}
+        effective_budget = state_after.get("effective_budget") or {}
+        cost_amount = trade.get("cost_amount") or 0.0
         item = {
-            "trade_date": record["trade_date"],
+            "as_of_date": record["signal_date"],
             "signal_date": record["signal_date"],
+            "trade_date": record["trade_date"],
+            "cycle_index": record.get("cycle_index"),
+            "strategy": GROUP_STRATEGY[record["group"]],
             "group": record["group"],
-            "cycle_index": record["cycle_index"],
-            "market_state": decision.get("market_state", ""),
-            "market_state_label": "",
             "decision_status": decision.get("decision_status", ""),
-            "confidence": decision.get("confidence", ""),
             "ledger_period_status": record.get("ledger_period_status"),
-            "fallback_used": record.get("fallback_used"),
-            "fallback_action": record.get("fallback_action"),
-            "fallback_reason": record.get("fallback_reason"),
+            "status": record.get("ledger_period_status"),
+            "market_state": decision.get("market_state", ""),
+            "market_state_label": label_table.get(record["signal_date"], ""),
+            "strategic_status": strategic,
+            "tactical_status": tactical,
+            "confidence": decision.get("confidence", ""),
         }
+        for code in ASSET_CODES:
+            item[f"target_budget_{code}"] = raw_budget.get(code)
+        for code in ASSET_CODES:
+            item[f"smoothed_budget_{code}"] = smoothed_budget.get(code)
+        for code in ASSET_CODES:
+            item[f"budget_{code}"] = effective_budget.get(code)
         for code in ASSET_CODES:
             item[f"target_{code}"] = record["target_weights"][code]
         for code in ASSET_CODES:
             item[f"w_{code}"] = state_after["holdings"][code]
         for code in ASSET_CODES:
-            item[f"budget_{code}"] = state_after["effective_budget"][code]
+            item[f"amount_{code}"] = (trade.get("amounts") or {}).get(code)
+        item["pre_trade_nav"] = float(state_after["nav"]) + float(cost_amount)
+        item["turnover"] = trade.get("turnover")
         item["cost_amount"] = trade.get("cost_amount")
         item["cost_rate"] = trade.get("cost_rate")
-        item["turnover"] = trade.get("turnover")
+        key = (record["group"], record["signal_date"])
+        risk_fields = research.get(key) or empty_research_risk()
+        item.update(risk_fields)
+        item["fallback_used"] = record.get("fallback_used")
+        item["fallback_action"] = record.get("fallback_action")
+        item["fallback_reason"] = record.get("fallback_reason")
+        item["mode"] = mode
+        item["data_source"] = data_source
         feedback = {}
+        # Keep the model's original feedback field names (risk_contribution_*,
+        # budget_deviation_*, portfolio_return_d20, ...) so they stay clearly
+        # separated from the ex-post research rc_*/dev_* columns above.
         _flatten("", record.get("feedback") or {}, feedback)
         base_rows.append(item)
         feedback_rows.append(feedback)
     # Group A has no feedback and D has the widest schema, so feedback columns
-    # are the ordered union across rows and always follow the base block.
+    # are the ordered union across rows and always follow the unified block.
+    # A feedback key that collides with a unified field (e.g. as_of_date inside
+    # an attribution block) must not overwrite the unified value.
+    base_keys = set(base_rows[0]) if base_rows else set()
     feedback_fields = []
     seen = set()
     for feedback in feedback_rows:
         for key in feedback:
-            if key not in seen:
-                seen.add(key)
-                feedback_fields.append(key)
+            if key in seen or key in base_keys:
+                continue
+            seen.add(key)
+            feedback_fields.append(key)
     extras = {"covariance_shrinkage": None, "no_lookahead": None}
     fields = list(base_rows[0]) + feedback_fields + list(extras)
     rows = []
@@ -324,6 +461,12 @@ def write_rebalance_risk(records, out_dir: Path) -> None:
         row["no_lookahead"] = record.get("no_lookahead")
         rows.append(row)
     _write_csv(Path(out_dir) / "rebalance_risk.csv", rows, digits=10)
+
+
+def write_market_state_labels(rows, out_dir: Path) -> None:
+    """Write the frozen objective label table (one row per signal date)."""
+
+    _write_csv(Path(out_dir) / "market_state_labels.csv", rows, digits=10)
 
 
 def write_holdings(ledgers, out_dir: Path) -> None:

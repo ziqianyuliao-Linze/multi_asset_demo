@@ -24,9 +24,15 @@ from pathlib import Path
 from backtest_engine.from_interface import load_returns
 from backtest_engine.ledger import run_backtest
 from interfaces.data_schema import ASSET_CODES
+from llm_decision.prompt import PROMPT_VERSION
+from performance.contract import DATA_SOURCE_DAILY, DATA_SOURCE_LEDGER
+from performance.objective_label import label_table
+from risk_metrics.risk_feedback import covariance_at
 
 from stage3.integration import GROUPS, OFFLINE_MODE
 from stage3.multiperiod import run_multiperiod
+
+from .research_risk import compute_research_risk
 
 from .config import (
     build_run_id,
@@ -34,12 +40,14 @@ from .config import (
     resolve_signal_dates,
     validate_config,
 )
+
 from .reporting import (
     atomic_write_json,
     sha256_file,
     write_daily_portfolio,
     write_group_outputs,
     write_holdings,
+    write_market_state_labels,
     write_metrics_comparison,
     write_rebalance_risk,
     write_run_log,
@@ -147,6 +155,21 @@ def _load_restored(run_dir: Path, state: dict) -> list:
         if record.get("run_id") != run_id:
             raise ValueError(
                 f"checkpoint run_id mismatch for {key}: {record.get('run_id')!r} != {run_id!r}"
+            )
+        if record.get("cycle_index") != cycle_index or record.get("group") != group:
+            raise ValueError(
+                f"checkpoint identity mismatch for {key}: "
+                f"cycle_index={record.get('cycle_index')!r}, group={record.get('group')!r}"
+            )
+        if record.get("signal_date") != signals[cycle_index - 1]:
+            raise ValueError(
+                f"checkpoint signal_date mismatch for {key}: "
+                f"{record.get('signal_date')!r} != {signals[cycle_index - 1]!r}"
+            )
+        if record.get("mode") != state.get("mode"):
+            raise ValueError(
+                f"checkpoint mode mismatch for {key}: "
+                f"{record.get('mode')!r} != {state.get('mode')!r}"
             )
         restored.append(record)
     restored.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
@@ -277,6 +300,82 @@ def _output_inventory(run_dir: Path) -> dict:
     return inventory
 
 
+def _prepare_research(records, matrix) -> dict:
+    """Independent ex-post research risk for all four groups.
+
+    It never enters model_input / feedback / decision state; feedback isolation
+    is untouched.
+    """
+
+    all_dates, all_returns = load_returns(matrix)
+    market_records = list(zip(
+        all_dates,
+        [[all_returns[code][index] for code in ASSET_CODES]
+         for index in range(len(all_dates))],
+    ))
+    covariance_cache = {}
+    research = {}
+    for record in records:
+        signal_date = record["signal_date"]
+        cov = covariance_cache.get(signal_date)
+        if cov is None:
+            cov, _ = covariance_at(market_records, signal_date)
+            covariance_cache[signal_date] = cov
+        w_before = record["state_before"]["closing_weights"]
+        if record.get("ledger_period_status") == "applied":
+            w_after = record["target_weights"]
+        else:
+            w_after = record["state_after"]["holdings"]
+        budget = record["state_after"]["effective_budget"]
+        research[(record["group"], signal_date)] = compute_research_risk(
+            cov, w_before, w_after, budget
+        )
+    return research
+
+
+def _meta_from_config(config, provider_label, matrix_sha256, summary) -> dict:
+    initial = config["initial_conditions"]
+    return {
+        "mode": config["mode"],
+        "api_called": config["mode"] != OFFLINE_MODE,
+        "provider": provider_label,
+        "initial_nav": initial["initial_nav"],
+        "initial_conditions": initial,
+        "risk_window_days": config["execution"]["risk_window_days"],
+        "matrix_sha256": matrix_sha256,
+        "api_metadata": {
+            "api_call_count": summary.get("api_call_count", 0),
+            "token_totals": summary.get("token_totals", {}),
+            "models": summary.get("models", []),
+        },
+    }
+
+
+def _write_results(ledgers, records, research, label_rows, labels, run_dir,
+                   config, meta, formal_start, effective_end) -> dict:
+    metrics = {}
+    if config["output"]["save_per_group"]:
+        for group in GROUPS:
+            metrics[group] = write_group_outputs(
+                ledgers[group], group,
+                [record for record in records if record["group"] == group],
+                run_dir, formal_start, effective_end, meta,
+            )
+        write_metrics_comparison(list(metrics.values()), run_dir)
+    if config["output"]["save_daily"]:
+        write_daily_portfolio(
+            ledgers, records, run_dir, formal_start, effective_end,
+            labels=labels, mode=config["mode"], data_source=DATA_SOURCE_DAILY,
+        )
+        write_rebalance_risk(
+            records, run_dir, research=research, labels=labels,
+            mode=config["mode"], data_source=DATA_SOURCE_LEDGER,
+        )
+        write_market_state_labels(label_rows, run_dir)
+    write_holdings(ledgers, run_dir)
+    return metrics
+
+
 def run_batch(
     config,
     matrix_path=None,
@@ -377,6 +476,7 @@ def run_batch(
         "provider": provider_label,
         "config": config,
         "config_hash": run_hash,
+        "prompt_version": PROMPT_VERSION,
         "matrix": {
             "path": _display_path(matrix, root),
             "sha256": matrix_sha256,
@@ -441,34 +541,15 @@ def run_batch(
     records.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
     write_run_log(records, run_dir / "run_log.jsonl")
 
-    initial = config["initial_conditions"]
-    meta = {
-        "mode": config["mode"],
-        "api_called": config["mode"] != OFFLINE_MODE,
-        "provider": provider_label,
-        "initial_nav": initial["initial_nav"],
-        "initial_conditions": initial,
-        "risk_window_days": config["execution"]["risk_window_days"],
-        "matrix_sha256": matrix_sha256,
-        "api_metadata": {
-            "api_call_count": summary.get("api_call_count", 0),
-            "token_totals": summary.get("token_totals", {}),
-            "models": summary.get("models", []),
-        },
-    }
+    research = _prepare_research(records, matrix)
+    label_rows = label_table(resolved["signals"], path=matrix)
+    labels = {row["signal_date"]: row["market_state_label"] for row in label_rows}
 
-    metrics = {}
-    if config["output"]["save_per_group"]:
-        for group in GROUPS:
-            metrics[group] = write_group_outputs(
-                ledgers[group], group, group_records[group], run_dir,
-                formal_start, effective_end, meta,
-            )
-        write_metrics_comparison(list(metrics.values()), run_dir)
-    if config["output"]["save_daily"]:
-        write_daily_portfolio(ledgers, records, run_dir, formal_start, effective_end)
-        write_rebalance_risk(records, run_dir)
-    write_holdings(ledgers, run_dir)
+    meta = _meta_from_config(config, provider_label, matrix_sha256, summary)
+    metrics = _write_results(
+        ledgers, records, research, label_rows, labels, run_dir, config, meta,
+        formal_start, effective_end,
+    )
 
     warnings = [
         {
@@ -510,3 +591,121 @@ def run_batch(
     summary["outputs_sha256"] = _output_inventory(run_dir)
     atomic_write_json(run_dir / "summary.json", summary)
     return summary, ledgers
+
+
+def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
+    """Re-export every result artifact from an existing completed run.
+
+    Checkpoints, the frozen run config and the completed state are reused as-is;
+    the decision provider is never called, so strategy algorithms, prompts,
+    risk budgets and the frozen experiment stay unchanged.  All outputs are
+    rewritten from the restored ledgers and the output hash inventory is
+    refreshed so the result files stay bound to this run record.
+    """
+
+    root = Path(base_dir).resolve() if base_dir else _repo_root()
+    run_dir = Path(run_dir).resolve()
+    for name in ("run_config.json", "summary.json", "state.json"):
+        if not (run_dir / name).exists():
+            raise FileNotFoundError(f"run file not found: {run_dir / name}")
+    with (run_dir / "run_config.json").open(encoding="utf-8") as stream:
+        run_config = json.load(stream)
+    with (run_dir / "state.json").open(encoding="utf-8") as stream:
+        state = json.load(stream)
+    with (run_dir / "summary.json").open(encoding="utf-8") as stream:
+        summary = json.load(stream)
+
+    if state.get("status") != "completed":
+        raise ValueError(
+            f"re-export requires a completed run, state.status={state.get('status')!r}"
+        )
+    if run_config.get("mode") != state.get("mode"):
+        raise ValueError("run_config 与 state 的运行模式不一致，拒绝重新导出")
+
+    if config is None:
+        config = run_config.get("config") or {}
+        if not config:
+            raise ValueError("run_config.json 缺少冻结配置，无法重新导出")
+    else:
+        config = validate_config(dict(config))
+        if config_hash(config) != run_config.get("config_hash"):
+            raise ValueError("重新导出配置与运行记录 config_hash 不一致")
+
+    matrix_cfg = run_config.get("matrix") or {}
+    if matrix_path is not None:
+        matrix = Path(matrix_path).resolve()
+    else:
+        stored_path = matrix_cfg.get("path")
+        if not stored_path:
+            raise ValueError("run_config.json 缺少冻结数据矩阵路径")
+        matrix = Path(stored_path)
+        if not matrix.is_absolute():
+            matrix = (root / matrix).resolve()
+    if not matrix.exists():
+        raise FileNotFoundError(f"frozen return matrix not found: {matrix}")
+    matrix_sha256 = sha256_file(matrix)
+    if (matrix_sha256 != matrix_cfg.get("sha256")
+            or matrix_sha256 != state.get("matrix_sha256")):
+        raise ValueError("数据矩阵指纹与运行记录不一致，拒绝重新导出")
+
+    resolved = run_config.get("resolved") or {}
+    for field in ("signals", "first_trade_date", "effective_end_date"):
+        if not resolved.get(field):
+            raise ValueError(f"run_config.resolved 缺少 {field}，无法重新导出")
+    formal_start = resolved["first_trade_date"]
+    effective_end = resolved["effective_end_date"]
+
+    expected_records = len(resolved["signals"]) * len(GROUPS)
+    completed = state.get("completed") or {}
+    if len(completed) != expected_records:
+        raise ValueError(
+            f"state.completed 记录 {len(completed)} 条，应为 {expected_records} 条，"
+            "拒绝重新认证不完整运行"
+        )
+    if list(state.get("signals") or []) != list(resolved["signals"]):
+        raise ValueError("state.signals 与 run_config.resolved.signals 不一致，拒绝重新导出")
+    if run_config.get("config_hash") != state.get("config_hash"):
+        raise ValueError("run_config 与 state 的 config_hash 不一致，拒绝重新导出")
+
+    restored = _load_restored(run_dir, state)
+    if len(restored) != expected_records:
+        raise ValueError(
+            f"checkpoint 记录 {len(restored)} 条，应为 {expected_records} 条，"
+            "拒绝重新认证不完整运行"
+        )
+    group_records = {
+        group: [record for record in restored if record["group"] == group]
+        for group in GROUPS
+    }
+    for group in GROUPS:
+        if not group_records[group]:
+            raise ValueError(f"checkpoint 缺少 {group} 组记录，无法重新导出")
+    ledgers = _rebuild_ledgers(group_records, config, matrix, resolved)
+
+    records = [record for group in GROUPS for record in group_records[group]]
+    records.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
+    write_run_log(records, run_dir / "run_log.jsonl")
+
+    research = _prepare_research(records, matrix)
+    label_rows = label_table(resolved["signals"], path=matrix)
+    labels = {row["signal_date"]: row["market_state_label"] for row in label_rows}
+
+    provider_label = run_config.get("provider") or _provider_label(
+        config["mode"], None
+    )
+    meta = _meta_from_config(config, provider_label, matrix_sha256, summary)
+    metrics = _write_results(
+        ledgers, records, research, label_rows, labels, run_dir, config, meta,
+        formal_start, effective_end,
+    )
+
+    summary.update({
+        "status": "completed",
+        "metrics": metrics,
+        "formal_start_date": formal_start,
+        "effective_end_date": effective_end,
+        "reexported_at": _utc_now(),
+    })
+    summary["outputs_sha256"] = _output_inventory(run_dir)
+    atomic_write_json(run_dir / "summary.json", summary)
+    return summary

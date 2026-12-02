@@ -11,6 +11,8 @@ Differences between groups are controlled by Python input.
 
 from interfaces.data_schema import ASSET_CODES
 
+PROMPT_VERSION = "2.1"
+
 
 # ==================================================
 # 1. Unified asset definitions

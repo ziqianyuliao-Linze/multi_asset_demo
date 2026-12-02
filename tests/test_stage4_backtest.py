@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -11,9 +12,10 @@ import pytest
 
 from backtest_engine.ledger import RECORD_FIELDS
 from interfaces.data_schema import ASSET_CODES
+from performance.contract import GROUP_STRATEGY
 from risk_metrics.risk_feedback import read_holdings
 from stage3.mock_decision import mock_generate_decision
-from stage4.batch import run_batch
+from stage4.batch import reexport_run, run_batch
 from stage4.config import load_config, resolve_signal_dates
 from stage4.run_batch import main as cli_main
 
@@ -104,7 +106,9 @@ def test_daily_portfolio_covers_required_fields_and_metrics(main_run):
         assert float(row["ending_nav"]) > 0
         assert abs(sum(float(row[f"w_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
         assert abs(sum(float(row[f"budget_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
-        assert row["market_state_label"] == ""
+        assert row["market_state_label"] in {
+            "risk_on", "risk_off", "neutral", "missing", "",
+        }
         if row["signal_date"]:
             assert row["market_state"] in {"normal", "risk_elevated", "stress", "uncertain"}
 
@@ -140,11 +144,89 @@ def test_rebalance_risk_is_one_row_per_cycle_and_group(main_run):
         (str(cycle), group) for cycle in range(1, 4) for group in "ABCD"
     }
     for row in rows:
-        assert row["market_state_label"] == ""
+        assert row["market_state_label"] in {
+            "risk_on", "risk_off", "neutral", "missing", "",
+        }
         assert row["market_state"] in {"normal", "risk_elevated", "stress", "uncertain"}
         assert abs(sum(float(row[f"target_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
         assert abs(sum(float(row[f"w_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
         assert abs(sum(float(row[f"budget_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+
+
+def _finite(value) -> bool:
+    try:
+        return abs(float(value)) < float("inf")
+    except (TypeError, ValueError):
+        return False
+
+
+def test_daily_and_rebalance_tables_follow_unified_contract(main_run):
+    run_dir, _, _ = main_run
+    with open(run_dir / "daily_portfolio.csv", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        daily = list(reader)
+        daily_fields = set(reader.fieldnames or [])
+    for field in ("strategy", "daily_return", "is_rebalance", "mode", "data_source"):
+        assert field in daily_fields
+    for prefix in ("ret_", "w_begin_", "w_", "budget_"):
+        assert {prefix + code for code in ASSET_CODES} <= daily_fields
+
+    for row in daily:
+        assert row["strategy"] == GROUP_STRATEGY[row["group"]]
+        assert row["mode"] == "offline"
+        assert row["data_source"]
+        assert float(row["daily_return"]) == pytest.approx(float(row["net_return"]))
+        for prefix in ("w_begin_", "w_", "budget_"):
+            assert abs(sum(float(row[prefix + code]) for code in ASSET_CODES) - 1) < 1e-6
+        assert (float(row["turnover"]) > 0) is (row["is_rebalance"] == "True")
+    # 最后交易日也必须输出由真实账本计算的日末权重。
+    last = {}
+    for row in daily:
+        last[row["group"]] = row
+    for row in last.values():
+        assert abs(sum(float(row[f"w_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+
+    # 同一信号日七种策略（此处四组）使用相同的客观标签。
+    by_signal = {}
+    for row in daily:
+        if row["signal_date"]:
+            by_signal.setdefault(row["signal_date"], set()).add(row["market_state_label"])
+    for labels in by_signal.values():
+        assert len(labels) == 1
+
+    with open(run_dir / "rebalance_risk.csv", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        rebalance = list(reader)
+        rebalance_fields = set(reader.fieldnames or [])
+    for field in ("as_of_date", "signal_date", "trade_date", "strategy", "group",
+                  "budget_deviation", "fallback_used", "fallback_action",
+                  "fallback_reason", "mode", "data_source"):
+        assert field in rebalance_fields
+    for prefix in ("target_budget_", "smoothed_budget_", "budget_", "target_",
+                   "w_", "amount_", "rc_before_", "rc_", "dev_"):
+        assert {prefix + code for code in ASSET_CODES} <= rebalance_fields
+
+    for row in rebalance:
+        assert row["strategy"] == GROUP_STRATEGY[row["group"]]
+        assert row["signal_date"] == row["as_of_date"]
+        for prefix in ("target_", "w_", "budget_"):
+            assert abs(sum(float(row[prefix + code]) for code in ASSET_CODES) - 1) < 1e-6
+        # A–D 四组都必须有完整的研究风险字段，不依赖 D 组 feedback。
+        for prefix in ("rc_before_", "rc_", "dev_"):
+            for code in ASSET_CODES:
+                assert _finite(row[prefix + code]), (row["group"], prefix, code)
+        assert sum(float(row[f"rc_{code}"]) for code in ASSET_CODES) == pytest.approx(1.0)
+        assert sum(float(row[f"rc_before_{code}"]) for code in ASSET_CODES) == pytest.approx(1.0)
+        assert _finite(row["budget_deviation"])
+    # 旧模型反馈仍以独立列保留，不能作为成交后 rc 的别名。
+    assert any(field.startswith("risk_contribution_") for field in rebalance_fields)
+
+    # 研究风险字段绝不进入模型输入。
+    for path in sorted((run_dir / "cycles").glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        keys = set(_keys(record["model_input"]))
+        assert "research_risk" not in keys
+        assert not any(key.startswith("rc_before_") for key in keys)
 
 
 def _keys(value):
@@ -169,6 +251,74 @@ def test_objective_market_state_label_never_enters_model_input(main_run):
         assert "market_state_label" not in json.dumps(record["model_input"])
         # market_state is the model's own output, not an input field.
         assert "market_state" not in set(_keys(record["model_input"]))
+
+
+def test_daily_evaluation_return_is_anchored_and_matches_nav(main_run):
+    run_dir, _, _ = main_run
+    with open(run_dir / "daily_portfolio.csv", encoding="utf-8-sig") as stream:
+        daily = list(csv.DictReader(stream))
+    by_group = {}
+    for row in daily:
+        by_group.setdefault(row["group"], []).append(row)
+    assert set(by_group) == set("ABCD")
+
+    for group, rows in by_group.items():
+        rows.sort(key=lambda row: row["date"])
+        first = rows[0]
+        expected = (float(first["ending_nav"]) / float(first["pre_trade_nav"])
+                    - 1.0)
+        assert float(first["evaluation_return"]) == pytest.approx(expected, abs=1e-9)
+        if abs(float(first["gross_return"])) > 1e-12:
+            # 首日评价收益不含成交前的隔夜毛收益，因此不等于账本 net_return。
+            assert abs(float(first["evaluation_return"])
+                       - float(first["net_return"])) > 1e-12
+        nav = 1.0
+        for index, row in enumerate(rows):
+            nav *= 1.0 + float(row["evaluation_return"])
+            if index > 0:
+                assert float(row["evaluation_return"]) == pytest.approx(
+                    float(row["net_return"]), abs=1e-9)
+        last = rows[-1]
+        assert float(last["nav"]) == pytest.approx(nav, rel=1e-9, abs=1e-9)
+        metrics = json.loads(
+            (run_dir / f"metrics_{group}.json").read_text(encoding="utf-8"))
+        assert metrics["end_nav"] == pytest.approx(nav, rel=1e-9, abs=1e-9)
+
+
+def test_reexport_reuses_checkpoints_and_rebinds_hashes(tmp_path):
+    run_dir = tmp_path / "reexport"
+    run_batch(_config(tmp_path, "reexport"))
+    before = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    checkpoints = sorted(
+        (path.name, path.stat().st_mtime_ns)
+        for path in (run_dir / "cycles").glob("*.json"))
+    assert checkpoints
+
+    summary = reexport_run(run_dir)
+    assert summary["run_id"] == before["run_id"]
+    assert summary["status"] == "completed"
+    assert summary["reexported_at"]
+    assert set(summary["outputs_sha256"]) == set(before["outputs_sha256"])
+    for name, digest in summary["outputs_sha256"].items():
+        path = run_dir / name
+        assert path.exists(), name
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+    # 重新导出只读 checkpoint，不重新执行决策。
+    assert sorted(
+        (path.name, path.stat().st_mtime_ns)
+        for path in (run_dir / "cycles").glob("*.json")) == checkpoints
+
+
+def test_reexport_rejects_tampered_checkpoint(tmp_path):
+    run_dir = tmp_path / "tamper"
+    run_batch(_config(tmp_path, "tamper"))
+    checkpoint = sorted((run_dir / "cycles").glob("cycle_001_*_A.json"))[0]
+    record = json.loads(checkpoint.read_text(encoding="utf-8"))
+    record["signal_date"] = "1999-01-01"
+    checkpoint.write_text(json.dumps(record), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="signal_date mismatch"):
+        reexport_run(run_dir)
 
 
 def test_holdings_file_matches_member4_reader(main_run):

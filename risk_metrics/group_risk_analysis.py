@@ -25,29 +25,47 @@ NAMES_CN = {"510300": "股票", "511010": "债券", "518880": "黄金"}
 
 
 DAILY_ALIASES = {
-    "date": ("trade_date", "date", "as_of_date"),
+    # 统一逐日表以 date 为交易日；旧表可能只有 trade_date/as_of_date。
+    "date": ("date", "trade_date", "as_of_date"),
+    "signal_date": ("signal_date", "as_of_date"),
+    "strategy": ("strategy",),
     "group": ("group",),
     "nav": ("nav", "ending_nav"),
-    "daily_return": ("daily_return", "ret", "net_return"),
-    "w_stock": ("w_stock", "w_510300", "weight_stock"),
-    "w_bond": ("w_bond", "w_511010", "weight_bond"),
-    "w_gold": ("w_gold", "w_518880", "weight_gold"),
+    # 正式绩效统一使用 evaluation_return（首日按成交前净值锚定）；旧表缺失时
+    # 才回退 daily_return / net_return，避免把首日隔夜毛收益算进状态表现。
+    "daily_return": ("evaluation_return", "daily_return", "net_return", "ret"),
+    "w_stock": ("w_510300", "w_stock", "weight_stock"),
+    "w_bond": ("w_511010", "w_bond", "weight_bond"),
+    "w_gold": ("w_518880", "w_gold", "weight_gold"),
     "state": ("market_state_label", "state_label", "state"),
 }
 
 REBALANCE_ALIASES = {
-    "date": ("as_of_date", "date"),
+    # 信号日：新契约 signal_date；旧表 as_of_date 或 date。
+    "signal_date": ("signal_date", "as_of_date", "date"),
     "trade_date": ("trade_date", "execution_date"),
+    "strategy": ("strategy",),
     "group": ("group",),
     "budget_stock": ("budget_stock", "budget_510300", "b_stock"),
     "budget_bond": ("budget_bond", "budget_511010", "b_bond"),
     "budget_gold": ("budget_gold", "budget_518880", "b_gold"),
-    "rc_stock": ("rc_stock", "rc_510300", "risk_contribution_stock"),
-    "rc_bond": ("rc_bond", "rc_511010", "risk_contribution_bond"),
-    "rc_gold": ("rc_gold", "rc_518880", "risk_contribution_gold"),
+    # 只允许新计算的成交后 rc_*；禁止把旧 feedback.risk_contribution 当别名。
+    "rc_stock": ("rc_stock", "rc_510300"),
+    "rc_bond": ("rc_bond", "rc_511010"),
+    "rc_gold": ("rc_gold", "rc_518880"),
+    "rc_before_stock": ("rc_before_stock", "rc_before_510300"),
+    "rc_before_bond": ("rc_before_bond", "rc_before_511010"),
+    "rc_before_gold": ("rc_before_gold", "rc_before_518880"),
     "turnover": ("turnover",),
     "cost_amount": ("cost_amount", "cost"),
 }
+
+
+def _strategy_key(row: Mapping) -> str:
+    """唯一策略标识优先，旧表只有 group 时退化为 group。"""
+    strategy = str(_optional(row, ("strategy",)) or "")
+    return strategy or str(_optional(row, ("group",)) or "")
+
 
 
 def _to_float(value) -> float:
@@ -67,6 +85,20 @@ def _pick(row: Mapping, key: str, aliases: Mapping) -> float:
     raise KeyError(f"缺少字段 {key}（可接受列名：{aliases[key]}）")
 
 
+def _optional(row: Mapping, names: Sequence[str]):
+    """按顺序取第一个非空字段；都没有则返回 None，不填 0。"""
+    for name in names:
+        if name in row and row[name] not in (None, ""):
+            return row[name]
+    return None
+
+
+def _optional_float(row: Mapping, names: Sequence[str]) -> float:
+    value = _optional(row, names)
+    return _to_float(value)
+
+
+
 def funding_neff(weights: Sequence[float]) -> float:
     total = sum(w * w for w in weights)
     return 1.0 / total if total > 0 else float("nan")
@@ -75,95 +107,114 @@ def funding_neff(weights: Sequence[float]) -> float:
 def load_unified_tables(daily_csv: str, rebalance_csv: str) -> List[Dict]:
     """读取负责人下发的两张统一结果表：daily_portfolio.csv 与 rebalance_risk.csv。
 
-    匹配规则（避免调仓前后混淆）：
-      - 逐日表以 trade_date 为准建立索引（无该列时退化为 date / as_of_date）；
-      - 调仓表若自带成交后权重 w_*，直接采用，不再回查逐日表；
-      - 否则按“同组、日期不早于信号日且最接近”的逐日记录取成交日权重；
-      - 状态标签与日收益取成交日那一行。
+    读取约定（对应统一字段规范）：
+      - 逐日表以 date 为交易日；持仓与收益按 ``(strategy, trade_date)`` 精确匹配，
+        旧表无 strategy 时退化为 group；
+      - 调仓表信号日优先 signal_date，其次 as_of_date / date；成交日必须有 trade_date；
+      - 成交后风险贡献只认新计算的 ``rc_*``；旧 ``risk_contribution_*`` 不再作为别名；
+      - 调仓表自带成交后 ``w_*`` 时直接采用，否则取成交日逐日行的日末权重；
+      - 缺失数值一律返回 NaN，不填 0。
     """
     daily_by_group: Dict[str, List[Dict]] = {}
+    daily_by_date: Dict[tuple, Dict] = {}
     with open(daily_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
-            group = str(_pick(row, "group", DAILY_ALIASES))
-            daily_by_group.setdefault(group, []).append(row)
+            group = str(_optional(row, ("group",)) or "")
+            key = _strategy_key(row)
+            if group:
+                daily_by_group.setdefault(group, []).append(row)
+            day = str(_pick(row, "date", DAILY_ALIASES))[:10]
+            if key:
+                daily_by_date[(key, day)] = row
+            if group:
+                daily_by_date[(group, day)] = row
     for rows in daily_by_group.values():
         rows.sort(key=lambda r: str(_pick(r, "date", DAILY_ALIASES))[:10])
 
-    def pick_trade_row(group: str, signal_date: str) -> Dict:
-        rows = daily_by_group.get(group, [])
-        # T+1：优先取信号日之后的第一条；若没有，再退回信号日当日（同日执行的特殊情形）
-        later = [r for r in rows if str(_pick(r, "date", DAILY_ALIASES))[:10] > signal_date]
-        if later:
-            return later[0]
-        same = [r for r in rows if str(_pick(r, "date", DAILY_ALIASES))[:10] == signal_date]
-        return same[0] if same else {}
+    def trade_row_for(key: str, group: str, trade_date: str) -> Dict:
+        return (daily_by_date.get((key, trade_date))
+                or daily_by_date.get((group, trade_date))
+                or {})
 
-    daily_by_trade: Dict[tuple, Dict] = {}
-    for group, rows_ in daily_by_group.items():
-        for r in rows_:
-            daily_by_trade[(group, str(_pick(r, "date", DAILY_ALIASES))[:10])] = r
+    def post_weights(row: Mapping, trade_row: Mapping) -> List[float]:
+        # 调仓表成交后权重优先；旧结构可能只有 w_stock 等别名。
+        direct = [_optional_float(row, (f"w_{code}", f"w_{k}"))
+                  for code, k in zip(ASSETS, ("stock", "bond", "gold"))]
+        if all(x == x for x in direct):
+            return direct
+        if trade_row:
+            return [_optional_float(trade_row, (f"w_{code}", f"w_{k}"))
+                    for code, k in zip(ASSETS, ("stock", "bond", "gold"))]
+        return [float("nan")] * 3
 
     rows: List[Dict] = []
     with open(rebalance_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
-            signal_date = str(_pick(row, "date", REBALANCE_ALIASES))[:10]
-            group = str(_pick(row, "group", REBALANCE_ALIASES))
-            if "trade_date" not in row:
+            signal_date = str(_pick(row, "signal_date", REBALANCE_ALIASES))[:10]
+            key = _strategy_key(row)
+            group = str(_optional(row, ("group",)) or key)
+            if "trade_date" not in row or row["trade_date"] in (None, ""):
                 raise ValueError(
-                    f"rebalance_risk.csv 缺少 trade_date 列（分组 {group}，信号日 {signal_date}）；"
+                    f"rebalance_risk.csv 缺少 trade_date 列（策略 {key}，信号日 {signal_date}）；"
                     "正式模式不接受按信号日推测成交日")
             trade_date = str(row["trade_date"])[:10]
-            budgets = [float(_pick(row, f"budget_{k}", REBALANCE_ALIASES))
+
+            budgets = [_optional_float(row, REBALANCE_ALIASES[f"budget_{k}"])
                        for k in ("stock", "bond", "gold")]
-            rcs = [float(_pick(row, f"rc_{k}", REBALANCE_ALIASES))
+            rcs = [_optional_float(row, REBALANCE_ALIASES[f"rc_{k}"])
                    for k in ("stock", "bond", "gold")]
+            rc_befores = [_optional_float(row, REBALANCE_ALIASES[f"rc_before_{k}"])
+                          for k in ("stock", "bond", "gold")]
 
-            trade_row = daily_by_trade.get((group, trade_date), {})
+            trade_row = trade_row_for(key, group, trade_date)
             matched = bool(trade_row)
+            w = post_weights(row, trade_row)
+            known_dev = [abs(r - b) for r, b in zip(rcs, budgets)
+                         if r == r and b == b]
+            known_w = [x for x in w if x == x]
+            all_w = len(known_w) == len(ASSETS)
 
-            post_weights = None
-            for key in ("w_stock",):
-                if key in row:
-                    post_weights = [float(row.get(f"w_{k}") or row.get(f"w_{code}") or float("nan"))
-                                    for k, code in zip(("stock", "bond", "gold"),
-                                                       ("510300", "511010", "518880"))]
-                    break
-            if post_weights is None and trade_row:
-                post_weights = [float(_pick(trade_row, f"w_{k}", DAILY_ALIASES))
-                                for k in ("stock", "bond", "gold")]
-            if post_weights is None:
-                post_weights = [float("nan")] * 3
-
-            w = post_weights
             rows.append({
+                "strategy": key,
                 "group": group,
+                "as_of_date": signal_date,
                 "signal_date": signal_date,
                 "trade_date": trade_date,
                 "w_stock": w[0], "w_bond": w[1], "w_gold": w[2],
-                "max_weight": max(w) if any(x == x for x in w) else float("nan"),
-                "funding_neff": funding_neff(w) if any(x == x for x in w) else float("nan"),
+                "max_weight": max(known_w) if all_w else float("nan"),
+                "funding_neff": funding_neff(w) if all_w else float("nan"),
+                "rc_before_stock": rc_befores[0],
+                "rc_before_bond": rc_befores[1],
+                "rc_before_gold": rc_befores[2],
                 "rc_stock": rcs[0], "rc_bond": rcs[1], "rc_gold": rcs[2],
-                "risk_neff": effective_n(rcs),
-                "max_budget_deviation": max(abs(r - b) for r, b in zip(rcs, budgets)),
-                "state": str(trade_row.get("market_state_label") or trade_row.get("state_label") or "") if trade_row else "",
-                "daily_return_on_trade_date": _to_float(trade_row.get("daily_return", trade_row.get("ret"))),
+                "risk_neff": effective_n(rcs) if all(x == x for x in rcs) else float("nan"),
+                "max_budget_deviation": max(known_dev) if known_dev else float("nan"),
+                "state": str(_optional(trade_row, ("market_state_label", "state_label", "state")) or ""),
+                "daily_return_on_trade_date": _optional_float(
+                    trade_row, DAILY_ALIASES["daily_return"]),
                 "matched": matched,
-                "turnover": float(row.get("turnover") or 0.0),
-                "cost_amount": float(row.get("cost_amount") or row.get("cost") or 0.0),
+                "turnover": _optional_float(row, ("turnover",)),
+                "cost_amount": _optional_float(row, ("cost_amount", "cost")),
             })
     return rows
 
 
 def load_daily_returns(daily_csv: str) -> Dict[str, List[Dict]]:
-    """按组读取逐日实际收益与状态标签（用于正式市场状态分析）。"""
+    """按唯一策略标识读取逐日实际收益与状态标签（用于正式市场状态分析）。
+
+    旧表无 strategy 列时以 group 作为唯一标识，避免把三个传统基准合并。
+    """
     grouped: Dict[str, List[Dict]] = {}
     with open(daily_csv, newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
-            group = str(_pick(row, "group", DAILY_ALIASES))
-            grouped.setdefault(group, []).append({
+            key = _strategy_key(row)
+            group = str(_optional(row, ("group",)) or key)
+            grouped.setdefault(key, []).append({
                 "date": str(_pick(row, "date", DAILY_ALIASES))[:10],
-                "daily_return": _to_float(row.get("daily_return", row.get("ret"))),
-                "state": str(row.get("market_state_label") or row.get("state_label") or ""),
+                "strategy": key,
+                "group": group,
+                "daily_return": _optional_float(row, DAILY_ALIASES["daily_return"]),
+                "state": str(_optional(row, ("market_state_label", "state_label", "state")) or ""),
             })
     for rows in grouped.values():
         rows.sort(key=lambda r: r["date"])
@@ -171,16 +222,27 @@ def load_daily_returns(daily_csv: str) -> Dict[str, List[Dict]]:
 
 
 def state_performance_from_daily(daily_csv: str, horizon: int = 20) -> List[Dict]:
-    """按状态统计各组**实际逐日收益**的后续表现（不使用固定权重重算）。"""
+    """按状态统计各策略**实际逐日收益**的后续表现（不使用固定权重重算）。
+
+    缺失标签不参与统计；含 NaN 收益的窗口整体排除，并报告被排除的数量。
+    """
     grouped = load_daily_returns(daily_csv)
     out: List[Dict] = []
-    for group, rows in grouped.items():
+    for key, rows in grouped.items():
         by_state: Dict[str, List[Tuple[float, float, float]]] = {}
+        excluded_nan = 0
+        excluded_label = 0
+        group = rows[0]["group"] if rows else key
         for i in range(len(rows) - horizon):
             state = rows[i]["state"]
-            if not state:
+            # 空标签与 objective_label 的 missing 都不是可用市场状态，整窗排除。
+            if not state or state == "missing":
+                excluded_label += 1
                 continue
             window = [r["daily_return"] for r in rows[i + 1: i + 1 + horizon]]
+            if any(value != value for value in window):
+                excluded_nan += 1
+                continue
             nav, peak, worst = 1.0, 1.0, 0.0
             for r in window:
                 nav *= (1 + r)
@@ -191,10 +253,12 @@ def state_performance_from_daily(daily_csv: str, horizon: int = 20) -> List[Dict
             by_state.setdefault(state, []).append((nav - 1, math.sqrt(variance * 250), worst))
         for state, items in by_state.items():
             out.append({
-                "group": group, "state": state, "windows": len(items),
+                "strategy": key, "group": group, "state": state, "windows": len(items),
                 "mean_forward_return": sum(x[0] for x in items) / len(items),
                 "median_forward_vol": sorted(x[1] for x in items)[len(items) // 2],
                 "mean_max_drawdown": sum(x[2] for x in items) / len(items),
+                "excluded_nan_windows": excluded_nan,
+                "excluded_missing_label": excluded_label,
             })
     return out
 
@@ -389,7 +453,7 @@ def main(argv=None) -> int:
         if missing:
             print(f"  [缺失] {len(missing)} 条记录在 daily_portfolio.csv 中找不到对应 trade_date，已标记 matched=False")
         for row in rows:
-            print(f"  {row['group']} 信号日 {row['signal_date']} 成交日 {row['trade_date']} "
+            print(f"  {row['strategy']} 信号日 {row['signal_date']} 成交日 {row['trade_date']} "
                   f"最大权重 {row['max_weight']:.1%} 资金N_eff {row['funding_neff']:.2f} "
                   f"风险N_eff {row['risk_neff']:.2f} 最大偏差 {row['max_budget_deviation']:.4f}")
 
@@ -403,9 +467,10 @@ def main(argv=None) -> int:
                 state_path = write_csv(state_rows, os.path.join(args.out, "group_state_performance.csv"))
                 print("  状态分组:", state_path)
                 for row in state_rows:
-                    print(f"    {row['group']} {row['state']:<10} {row['windows']:>4} 窗口 "
+                    print(f"    {row['strategy']} {row['state']:<10} {row['windows']:>4} 窗口 "
                           f"收益 {row['mean_forward_return']:>7.2%} 波动 {row['median_forward_vol']:>6.2%} "
-                          f"回撤 {row['mean_max_drawdown']:>7.2%}")
+                          f"回撤 {row['mean_max_drawdown']:>7.2%} "
+                          f"排除NaN窗口 {row['excluded_nan_windows']} 缺标签 {row['excluded_missing_label']}")
         return 0
     rows = load_runs(args.runs)
     if not rows:

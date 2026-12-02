@@ -32,7 +32,13 @@ def _label(key: str) -> str:
 
 
 def _mode_prefix(mode: str | None) -> str:
-    return "[Mock 模拟结果] " if mode == C.MODE_MOCK else "[Formal 正式结果] "
+    if mode == C.MODE_MOCK:
+        return "[Mock 模拟结果] "
+    if mode == C.MODE_OFFLINE:
+        return "[Offline 离线联调结果] "
+    if mode == C.MODE_FORMAL:
+        return "[Formal 正式结果] "
+    return ""
 
 
 def _to_dates(dates: list[str]) -> list[dt.date]:

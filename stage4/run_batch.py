@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from .batch import run_batch
+from .batch import reexport_run, run_batch
 from .config import load_config
 
 
@@ -57,7 +57,28 @@ def main(argv=None):
     parser.add_argument(
         "--weight-bounds", default=None, help="optional 'lower,upper' weight bounds"
     )
+    parser.add_argument(
+        "--re-export",
+        default=None,
+        help="re-export a completed run directory from its checkpoints (no decisions)",
+    )
     args = parser.parse_args(argv)
+
+    if args.re_export:
+        try:
+            summary = reexport_run(args.re_export, matrix_path=args.matrix)
+        except (ValueError, FileNotFoundError, RuntimeError) as error:
+            print(f"stage4 re-export failed: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps({
+            "run_id": summary["run_id"],
+            "run_dir": summary["run_dir"],
+            "mode": summary["mode"],
+            "status": summary["status"],
+            "reexported_at": summary.get("reexported_at"),
+            "output_files_hashed": len(summary.get("outputs_sha256") or {}),
+        }, ensure_ascii=False, indent=2))
+        return 0
 
     overrides = {}
     if args.mode is not None:
