@@ -1,7 +1,7 @@
 """基准策略完整回测（baseline_strategies/backtest.py）的回归测试。
 
 覆盖：
-  1. 信号期覆盖：144 个月末信号日全部有决策，无一跳过；
+  1. 信号期覆盖：135 个月末信号日全部有决策，无一跳过；
   2. 调仓口径：等权策略每次目标权重严格 1/3、合计 1，基准策略不给风险预算；
   3. 成本口径：每个调仓日费用为正、换手非负，非调仓日费用为 0；
   4. 成交金额反解：ΣTradeAmount = V⁻ − F − 期初净值（账本口径恒等式）；
@@ -46,14 +46,16 @@ def run(tmp_path_factory):
 
 
 def test_信号期全部有决策(run):
-    assert len(run["diag"]["signals"]) == 144
+    # 七策略统一初始条件：首信号 2015-08-31、共 135 期月度信号。
+    assert len(run["diag"]["signals"]) == 135
+    assert run["diag"]["signals"][0] == "2015-08-31"
     assert run["diag"]["skipped"] == []
-    assert len(run["decisions"]) == 144
+    assert len(run["decisions"]) == 135
 
 
 def test_等权目标权重严格为三分之一(run):
     trades = run["trades"]
-    assert len(trades) == 144
+    assert len(trades) == 135
     for row in trades:
         for code in po.ASSET_POOL:
             assert row[f"target_{code}"] == pytest.approx(1 / 3, abs=1e-9)

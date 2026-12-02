@@ -20,8 +20,10 @@ def _flat_row(date: str, ending: float = 1_000_000.0, net: float = 0.0) -> dict:
     return {"date": date, "strategy": "min_variance", "group": "传统基准",
             "beginning_nav": 1_000_000.0, "pre_trade_nav": 1_000_000.0,
             "ending_nav": ending, "gross_return": 0.0, "net_return": net,
+            "daily_return": net, "evaluation_return": net,
             "cost_amount": 0.0, "cost_rate": 0.0, "turnover": 0.0,
             **{f"ret_{c}": 0.0 for c in C.ASSET_CODES},
+            **{f"w_begin_{c}": 1 / 3 for c in C.ASSET_CODES},
             **{f"w_{c}": 1 / 3 for c in C.ASSET_CODES},
             **{f"budget_{c}": 1 / 3 for c in C.ASSET_CODES},
             **{f"rc_{c}": None for c in C.ASSET_CODES},
@@ -134,6 +136,20 @@ def test_模拟模型行字段完整且可复现():
     assert m["days"] == 20
 
 
+def test_mock_rows_follow_unified_nav_and_evaluation_contract():
+    base = [_flat_row(f"2015-09-{d:02d}") for d in range(1, 21)]
+    rows = loader.mock_model_rows(base, "A_no_feedback", 11, 0.004, 0.0035)
+    assert rows[0]["nav"] == pytest.approx(1.0)
+    assert rows[0]["evaluation_return"] == pytest.approx(0.0)
+    nav = 1.0
+    for index, row in enumerate(rows):
+        nav *= 1.0 + row["evaluation_return"]
+        assert row["nav"] == pytest.approx(nav)
+        if index:
+            assert row["evaluation_return"] == pytest.approx(row["net_return"])
+    assert metrics.nav_series(rows)["nav"][-1] == pytest.approx(nav)
+
+
 def test_标签按最近信号日回填():
     signals = ["2015-08-31", "2015-09-30"]
     labels = {"2015-08-31": {"market_state_label": "risk_off"},
@@ -147,7 +163,7 @@ def test_标签按最近信号日回填():
 
 def test_正式模式缺策略立即报错且不补模拟():
     grouped = {k: [_flat_row("2015-09-01")] for k in C.BENCHMARK_KEYS}
-    with pytest.raises(ValueError, match="正式模式缺少模型策略"):
+    with pytest.raises(ValueError, match="缺少策略结果"):
         validation.validate_grouped(grouped, mode=C.MODE_FORMAL)
 
 

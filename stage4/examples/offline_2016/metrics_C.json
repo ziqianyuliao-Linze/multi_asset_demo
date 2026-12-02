@@ -1,0 +1,62 @@
+{
+  "group": "C",
+  "strategy": "stage4_group_C",
+  "start_date": "2016-02-01",
+  "end_date": "2016-12-30",
+  "days": 224,
+  "start_nav": 1.0,
+  "end_nav": 1.03442237466618,
+  "total_return": 0.03442237466618003,
+  "annual_return": 0.03849381117586437,
+  "annual_vol": 0.03417402996381558,
+  "sharpe": 0.6867197614111423,
+  "risk_free_annual": 0.015,
+  "max_drawdown": -0.04717400745506284,
+  "calmar": 0.815996207499075,
+  "cvar_95": 0.004755707655085213,
+  "total_cost": 399.7666264354493,
+  "total_turnover": 0.5839614515181775,
+  "annual_turnover": 0.6517426914265373,
+  "monthly_win_rate": 0.6363636363636364,
+  "effective_assets": 1.3132848680015068,
+  "rebalances": 11,
+  "applied_rebalances": 11,
+  "signals": 11,
+  "skipped_signals": 0,
+  "cost_share_of_gross_profit": 0.010262421785278529,
+  "cost_bps_of_initial": 3.532569276752257,
+  "window_days": 250,
+  "cost_rate_one_way": 0.0003,
+  "initial_capital": 1000000.0,
+  "absolute_end_nav": 1170614.1072761365,
+  "mode": "offline",
+  "api_called": false,
+  "provider": "offline_mock",
+  "initial_conditions": {
+    "initial_nav": 1000000.0,
+    "initial_weights": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "initial_risk_budget": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    }
+  },
+  "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+  "backtest_start": "2016-02-01",
+  "backtest_end": "2016-12-30",
+  "api_metadata": {
+    "api_call_count": 0,
+    "token_totals": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    "models": [
+      "offline_mock"
+    ]
+  }
+}

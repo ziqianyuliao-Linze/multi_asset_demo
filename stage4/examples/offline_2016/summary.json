@@ -1,0 +1,417 @@
+{
+  "mode": "offline",
+  "api_called": false,
+  "paid_api_cost": 0,
+  "api_call_count": 0,
+  "token_totals": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0
+  },
+  "models": [
+    "offline_mock"
+  ],
+  "matrix_path": "data/unified_returns.xlsx",
+  "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+  "matrix_rows": 3236,
+  "cost_rate_one_way": 0.0003,
+  "signal_dates": [
+    "2016-01-29",
+    "2016-02-29",
+    "2016-03-31",
+    "2016-04-29",
+    "2016-05-31",
+    "2016-06-30",
+    "2016-07-29",
+    "2016-08-31",
+    "2016-09-30",
+    "2016-10-31",
+    "2016-11-30"
+  ],
+  "cycles": 11,
+  "groups": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "decisions": 44,
+  "restored_decisions": 0,
+  "new_decisions": 44,
+  "fallback_events": 0,
+  "all_no_lookahead": true,
+  "carry_forward_ok": true,
+  "feedback_isolation_ok": true,
+  "initial_conditions": {
+    "initial_nav": 1000000.0,
+    "initial_weights": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "initial_risk_budget": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "unified_across_groups": true,
+    "weight_bounds": null,
+    "solver_max_iter": 200,
+    "min_signal_history": 500
+  },
+  "initial_conditions_identical": true,
+  "warmup_history_sha256": "7fd62a619a9a4e6e164b22145902abaf8607432a9b30a78558d6f15b3b1b5382",
+  "requested_start_date": null,
+  "requested_end_date": null,
+  "output_sha256": {},
+  "run_id": "offline_2016",
+  "run_dir": "stage4/examples/offline_2016",
+  "status": "completed",
+  "resumed": false,
+  "provider": "offline_mock",
+  "formal_start_date": "2016-02-01",
+  "effective_end_date": "2016-12-30",
+  "api_metadata": {
+    "api_call_count": 0,
+    "token_totals": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    "models": [
+      "offline_mock"
+    ]
+  },
+  "metrics": {
+    "A": {
+      "group": "A",
+      "strategy": "stage4_group_A",
+      "start_date": "2016-02-01",
+      "end_date": "2016-12-30",
+      "days": 224,
+      "start_nav": 1.0,
+      "end_nav": 1.039230984537288,
+      "total_return": 0.039230984537288016,
+      "annual_return": 0.04388313811980993,
+      "annual_vol": 0.03649063513003976,
+      "sharpe": 0.7872236736377712,
+      "risk_free_annual": 0.015,
+      "max_drawdown": -0.04733111852123206,
+      "calmar": 0.927151934939475,
+      "cvar_95": 0.005005061520328917,
+      "total_cost": 380.6840070603487,
+      "total_turnover": 0.5549601494334649,
+      "annual_turnover": 0.6193751667784207,
+      "monthly_win_rate": 0.7272727272727273,
+      "effective_assets": 1.438298255701296,
+      "rebalances": 11,
+      "applied_rebalances": 11,
+      "signals": 11,
+      "skipped_signals": 0,
+      "cost_share_of_gross_profit": 0.008574712685735227,
+      "cost_bps_of_initial": 3.3639442078576605,
+      "window_days": 250,
+      "cost_rate_one_way": 0.0003,
+      "initial_capital": 1000000.0,
+      "absolute_end_nav": 1176055.81724816,
+      "mode": "offline",
+      "api_called": false,
+      "provider": "offline_mock",
+      "initial_conditions": {
+        "initial_nav": 1000000.0,
+        "initial_weights": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        },
+        "initial_risk_budget": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        }
+      },
+      "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+      "backtest_start": "2016-02-01",
+      "backtest_end": "2016-12-30",
+      "api_metadata": {
+        "api_call_count": 0,
+        "token_totals": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "total_tokens": 0
+        },
+        "models": [
+          "offline_mock"
+        ]
+      }
+    },
+    "B": {
+      "group": "B",
+      "strategy": "stage4_group_B",
+      "start_date": "2016-02-01",
+      "end_date": "2016-12-30",
+      "days": 224,
+      "start_nav": 1.0,
+      "end_nav": 1.0377074204546228,
+      "total_return": 0.03770742045462283,
+      "annual_return": 0.04217526523605386,
+      "annual_vol": 0.035860589881900634,
+      "sharpe": 0.7547545958786455,
+      "risk_free_annual": 0.015,
+      "max_drawdown": -0.04746606173832213,
+      "calmar": 0.8885351700034406,
+      "cvar_95": 0.004929388016030143,
+      "total_cost": 385.81044239491416,
+      "total_turnover": 0.5627984666930959,
+      "annual_turnover": 0.628123288719973,
+      "monthly_win_rate": 0.6363636363636364,
+      "effective_assets": 1.3947181520967848,
+      "rebalances": 11,
+      "applied_rebalances": 11,
+      "signals": 11,
+      "skipped_signals": 0,
+      "cost_share_of_gross_profit": 0.00904130888907966,
+      "cost_bps_of_initial": 3.4092443574064557,
+      "window_days": 250,
+      "cost_rate_one_way": 0.0003,
+      "initial_capital": 1000000.0,
+      "absolute_end_nav": 1174331.6611856234,
+      "mode": "offline",
+      "api_called": false,
+      "provider": "offline_mock",
+      "initial_conditions": {
+        "initial_nav": 1000000.0,
+        "initial_weights": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        },
+        "initial_risk_budget": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        }
+      },
+      "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+      "backtest_start": "2016-02-01",
+      "backtest_end": "2016-12-30",
+      "api_metadata": {
+        "api_call_count": 0,
+        "token_totals": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "total_tokens": 0
+        },
+        "models": [
+          "offline_mock"
+        ]
+      }
+    },
+    "C": {
+      "group": "C",
+      "strategy": "stage4_group_C",
+      "start_date": "2016-02-01",
+      "end_date": "2016-12-30",
+      "days": 224,
+      "start_nav": 1.0,
+      "end_nav": 1.03442237466618,
+      "total_return": 0.03442237466618003,
+      "annual_return": 0.03849381117586437,
+      "annual_vol": 0.03417402996381558,
+      "sharpe": 0.6867197614111423,
+      "risk_free_annual": 0.015,
+      "max_drawdown": -0.04717400745506284,
+      "calmar": 0.815996207499075,
+      "cvar_95": 0.004755707655085213,
+      "total_cost": 399.7666264354493,
+      "total_turnover": 0.5839614515181775,
+      "annual_turnover": 0.6517426914265373,
+      "monthly_win_rate": 0.6363636363636364,
+      "effective_assets": 1.3132848680015068,
+      "rebalances": 11,
+      "applied_rebalances": 11,
+      "signals": 11,
+      "skipped_signals": 0,
+      "cost_share_of_gross_profit": 0.010262421785278529,
+      "cost_bps_of_initial": 3.532569276752257,
+      "window_days": 250,
+      "cost_rate_one_way": 0.0003,
+      "initial_capital": 1000000.0,
+      "absolute_end_nav": 1170614.1072761365,
+      "mode": "offline",
+      "api_called": false,
+      "provider": "offline_mock",
+      "initial_conditions": {
+        "initial_nav": 1000000.0,
+        "initial_weights": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        },
+        "initial_risk_budget": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        }
+      },
+      "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+      "backtest_start": "2016-02-01",
+      "backtest_end": "2016-12-30",
+      "api_metadata": {
+        "api_call_count": 0,
+        "token_totals": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "total_tokens": 0
+        },
+        "models": [
+          "offline_mock"
+        ]
+      }
+    },
+    "D": {
+      "group": "D",
+      "strategy": "stage4_group_D",
+      "start_date": "2016-02-01",
+      "end_date": "2016-12-30",
+      "days": 224,
+      "start_nav": 1.0,
+      "end_nav": 1.0332284679699968,
+      "total_return": 0.03322846796999679,
+      "annual_return": 0.037156171062972865,
+      "annual_vol": 0.03383144755442059,
+      "sharpe": 0.6552284065819401,
+      "risk_free_annual": 0.015,
+      "max_drawdown": -0.04733751886099491,
+      "calmar": 0.784920121649822,
+      "cvar_95": 0.004718155801762234,
+      "total_cost": 404.7126504613441,
+      "total_turnover": 0.5913793832054769,
+      "annual_turnover": 0.6600216330418268,
+      "monthly_win_rate": 0.6363636363636364,
+      "effective_assets": 1.2848291664131408,
+      "rebalances": 11,
+      "applied_rebalances": 11,
+      "signals": 11,
+      "skipped_signals": 0,
+      "cost_share_of_gross_profit": 0.010762684607648652,
+      "cost_bps_of_initial": 3.576275207564307,
+      "window_days": 250,
+      "cost_rate_one_way": 0.0003,
+      "initial_capital": 1000000.0,
+      "absolute_end_nav": 1169263.0111904866,
+      "mode": "offline",
+      "api_called": false,
+      "provider": "offline_mock",
+      "initial_conditions": {
+        "initial_nav": 1000000.0,
+        "initial_weights": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        },
+        "initial_risk_budget": {
+          "510300": 0.3333333333333333,
+          "511010": 0.3333333333333333,
+          "518880": 0.3333333333333333
+        }
+      },
+      "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+      "backtest_start": "2016-02-01",
+      "backtest_end": "2016-12-30",
+      "api_metadata": {
+        "api_call_count": 0,
+        "token_totals": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "total_tokens": 0
+        },
+        "models": [
+          "offline_mock"
+        ]
+      }
+    }
+  },
+  "warnings": [],
+  "started_at": "2026-12-02T04:45:09+00:00",
+  "finished_at": "2026-12-02T04:45:16+00:00",
+  "elapsed_seconds": 7.041,
+  "versions": {
+    "python": "3.13.5",
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scipy": "1.18.0"
+  },
+  "git_commit": "8040ce6",
+  "outputs_sha256": {
+    "cycles/cycle_001_2016-01-29_A.json": "a416a7f3fdf84f5f7efa9e08d51565a3646f319704e0e639db4094ba49f6c296",
+    "cycles/cycle_001_2016-01-29_B.json": "a73938c90fc0249d53060f42bb42336b572788ea8b8565efc5c80b6b5fb592dc",
+    "cycles/cycle_001_2016-01-29_C.json": "8ba6519dec10ded297eaf78dc39c4319421648a81fb4bd5ef9c925451276d0e5",
+    "cycles/cycle_001_2016-01-29_D.json": "9b6e4780d5246e0aefac7c32a5bf50ca77830851982d2146a2989addf5eef80e",
+    "cycles/cycle_002_2016-02-29_A.json": "3ba7fd185a5aac6f053adda84658122e333b42734ec6f0240eadf9195768b398",
+    "cycles/cycle_002_2016-02-29_B.json": "017354332b58f2acbd83e594a53f8e14a238e54a609f92bb00fc9e2349ec3cdb",
+    "cycles/cycle_002_2016-02-29_C.json": "564d7fc860d7af09b6d61454640f4206f589b2f2078d94d5d5fa21c04c549952",
+    "cycles/cycle_002_2016-02-29_D.json": "3724682c1eab76281f37915b0a6cb05a65e2ec08af9d7e20fb93f7525d09d50a",
+    "cycles/cycle_003_2016-03-31_A.json": "eda8c5566c3f83745f2c798ff34ce0ef3136eabbe6e7f6160f8f97a128550e3c",
+    "cycles/cycle_003_2016-03-31_B.json": "ed28537b9f9c71996f74152ce799ca371978fd224d348dbd33b4d8ae2dfa3014",
+    "cycles/cycle_003_2016-03-31_C.json": "7abc15669184292bb91dcaca8752cf4a2bad579916d2003e06bd52f3c2f51f83",
+    "cycles/cycle_003_2016-03-31_D.json": "6a45794882a0ab6abd14ac70829bc6e5d7008c5f2f3c45b4045314542c0b96cb",
+    "cycles/cycle_004_2016-04-29_A.json": "e98ba2d70f8ecbade484d4b886d436904a835fe0b9f1a0020a27e35df8de1420",
+    "cycles/cycle_004_2016-04-29_B.json": "2ebc4b818587a264f688e95610c420d4df31274ba3da1bc979b5f57f04632ee2",
+    "cycles/cycle_004_2016-04-29_C.json": "8e34fee1bcf0806a541f05634c88e1e347afa93bc1c8424f7a6e9e5aff251c0b",
+    "cycles/cycle_004_2016-04-29_D.json": "8acc2372c9c09f8991c58b63ae09f34282f2af98bddec2156469aa0e7c607f26",
+    "cycles/cycle_005_2016-05-31_A.json": "c1f4435edc434b596937bae10e0fc65914e22919f4c884c2969e432298573e31",
+    "cycles/cycle_005_2016-05-31_B.json": "fd072f33e59b063725b2789ae259b47772ca3d3cca899caaf3210d3bce886199",
+    "cycles/cycle_005_2016-05-31_C.json": "06e5e75de3e748ea674e1a184cd515bc72693bc44e595629f7f282fbdc2b3657",
+    "cycles/cycle_005_2016-05-31_D.json": "372118b26b105f9581bc652f43aa5b45f8d874826c5565f6e15f32b46a571b56",
+    "cycles/cycle_006_2016-06-30_A.json": "62559869c3265b0fa26fee30fc00fb57406b5cfea8d3c506255ac7bd0c731406",
+    "cycles/cycle_006_2016-06-30_B.json": "055996380859548993ec13627ba737768866c713d587424b8a6e2a8f4a864570",
+    "cycles/cycle_006_2016-06-30_C.json": "584ea8cacfcf2e2f603fff55378c1e2c16699b0c914718beba7c50e077554179",
+    "cycles/cycle_006_2016-06-30_D.json": "a610106af487561ae9fc275ac5bed094ed1f15124d63833bab7fe0f9cfba0e46",
+    "cycles/cycle_007_2016-07-29_A.json": "122e6ea545af7a45d0cf650e69d1d0ee208a1a0c05ca234310e11d8da7ccdef3",
+    "cycles/cycle_007_2016-07-29_B.json": "dfbbec01f10f6e78c6b7b0ecd07a3568267786e789483b30b81ce8418a505c2e",
+    "cycles/cycle_007_2016-07-29_C.json": "d86209b2fa9ad0ba6ba1cae7e4e76467dd6a411d733d8da7eeea1cb9b38ec5cc",
+    "cycles/cycle_007_2016-07-29_D.json": "69fc7ae78abe634921fab7563871670b694079933e2825b520044646f810b76d",
+    "cycles/cycle_008_2016-08-31_A.json": "1af09c083d2a875cbe5b41927bce18c5284e6d08f0e3adce4fbfb46da9222e5e",
+    "cycles/cycle_008_2016-08-31_B.json": "a2105f23a7b86453b7200a8213a7fb2e4aadd9a7b0e2818c7ad7f23190efd148",
+    "cycles/cycle_008_2016-08-31_C.json": "bc2d46c2b941995f2fc752e865a2246feaf918338c02b47a41eade5f09d18b1c",
+    "cycles/cycle_008_2016-08-31_D.json": "123924e2efc482316a7a7f64831fc5934ad830c7bb50593808f6ec7af7128622",
+    "cycles/cycle_009_2016-09-30_A.json": "97bd75de970f4aee71314a5dc32c7a5b361549f9bc8e7012b3f09dd4c6aefc27",
+    "cycles/cycle_009_2016-09-30_B.json": "f2a8e35b270a9446e0faf338989da17f0d91bc4ce89156671cfd8383e3bfeafe",
+    "cycles/cycle_009_2016-09-30_C.json": "36b4d4c221e6794063c2ff1db4ddbc00fd6e274e993a5910df7838c187ee7d57",
+    "cycles/cycle_009_2016-09-30_D.json": "fc367dbcf1485923f4c7feef4bed51060ba579275b23b709ef9f3a86350704b5",
+    "cycles/cycle_010_2016-10-31_A.json": "2de0f44c3f0981d23efa1a388f08411b994080a349f9cb5669ea4607b887afb8",
+    "cycles/cycle_010_2016-10-31_B.json": "40ea49e5ef2027e2735483f1ebca6b1c5891601fab800072389f14c23172530b",
+    "cycles/cycle_010_2016-10-31_C.json": "a5399dc467a01faa680e544f26f23f77032c3daee989bcac5c48b476007b44fd",
+    "cycles/cycle_010_2016-10-31_D.json": "4b19255626e16b4b1a0c1d1e207f5688e494089c40e5f40d05192b741a87b056",
+    "cycles/cycle_011_2016-11-30_A.json": "a777877f75a380b0d8107158c6bbda206af24b30d42b5ef866e458a209481dec",
+    "cycles/cycle_011_2016-11-30_B.json": "205362803b186ed918c0f5c767cb635ddd81d7900cda6a0cfb15392af2d45bf7",
+    "cycles/cycle_011_2016-11-30_C.json": "eb590fc12bbc6391e9e6d9fb383615606ad8c68beaefd003c279d873235aa34c",
+    "cycles/cycle_011_2016-11-30_D.json": "e51a2439b1056529bff9bacc3795d0ec7fa01a7e2a3ff39979650f99291dc681",
+    "daily_records.csv": "2b4c96343cee20440fb9f4a3e1879149f45f3903c43791307756c09d728d9854",
+    "holdings.csv": "f0e53a55dbf67c257c1bff66a9b67c46a267502622ccf1890b2e60af9855865a",
+    "ledger_A.jsonl": "b50ac66373bda8f1869726503a88d9c1d5861ac4c7d238ae15004c1a3e263948",
+    "ledger_B.jsonl": "644e8aa679cd2f716599c86c0e08602f1708d078ea1f6d9d364181934fed620b",
+    "ledger_C.jsonl": "5a0a2251f19b844236504e8b0f49c5793886000a6d58ac70d00da3fce242b01b",
+    "ledger_D.jsonl": "333b4f4558cd63bd6e3063d0fe7b2470c9ac4462748ae0cb864da2f9c1d1a10f",
+    "metrics_A.json": "51f55f8da0d96fb592010b87022b70cf450b6b62f63aedb5cffe653a1480865f",
+    "metrics_B.json": "60a82d8e25a5f8dee7e7c35416bf1106127efe512027408106b97e262f77e092",
+    "metrics_C.json": "3e7551b5b1dc5c79f16e412fd42a8b85c65e0e8a9d008396cea403b91d8ac533",
+    "metrics_D.json": "09ae6cba226b92c33c161c22ce23ca3da3ab44ca9dadc345eee34e8022012cad",
+    "metrics_comparison.csv": "00b5f167d76bc85fce1ef25f3b11dcb98ddafb3ac23f9b9503c80502167491d9",
+    "nav_A.csv": "5a5d953d0e71e6cecf551e3e9a58a91507b92ec37f57cfe746a2af0ec62853a9",
+    "nav_B.csv": "373e4ba56bf38174fa0774f5854082bd35ff02b408d266864b7562d3a14efc66",
+    "nav_C.csv": "c92ceb9ef19ffbc3443f04a000e5659bc2180a166cdd61008359adbe5249ed12",
+    "nav_D.csv": "6eaa3316115d665907b20a2e6ed9e6d0b97c13dd1659c11e3a4434a783e716fb",
+    "run_config.json": "dd7e1ef3deb2f9852a291e5972a01b171fd52ec5db22e928e74e23018ac30b12",
+    "run_log.jsonl": "5f3369d035489f97c43a5db254f778a13a7e79b646a876662b8b3537b1355ed1",
+    "trades_A.csv": "24fcaee921815b57a09f0c794b49bb340242e55c92a3608990e00d2d9bdb489e",
+    "trades_B.csv": "4ad1344b5c8d378e5ae1285b9b37605cd5ffd4f01a0971b9bf187d6797b66208",
+    "trades_C.csv": "a2c63012b61f05a2f849e4b645844f7b2e3273f4d64ed4b85df9f5b947e27294",
+    "trades_D.csv": "87e247d3aeaa0066d936e232c638d4fa4f33a76ba130865d645ba76012092e84",
+    "weights_A.csv": "12cadb98ec8d31cef6839a50a4a507ba0a15683bc6be588c90c30edceffef017",
+    "weights_B.csv": "bb576b469560fef16b58e2015af79fa9f84df094f48c13e4293579a1552036fe",
+    "weights_C.csv": "c22a8b0790a310b1492f8534dc6a08d6150d2a45d9ecc9cb34a222fdc7e0cdb9",
+    "weights_D.csv": "b5591c3d7387cebbf3bc905ad956471a242c71acf390e2ae6b8304f4a7e32087"
+  }
+}

@@ -8,8 +8,10 @@
 模式
     mock：允许用 synthetic_mock 曲线补齐缺失的模型策略；对比表、日志和图表标题
           都会标注 Mock，模拟绩效不得作为正式研究结论。
-    formal：必须提供七种策略真实结果；任一策略缺失立即报错，不自动生成模拟曲线；
-          并执行数据完整性检查（日期、日历、重复、缺失、净值-收益一致性）。
+    offline：显示提供 Stage4 实际离线账本（daily_portfolio.csv / rebalance_risk.csv），
+           真实市场数据 + 离线模拟模型决策，用于完整系统联调，不得进入 Formal。
+    formal：必须提供七种策略真实 Live 结果；任一策略缺失立即报错，不自动生成模拟曲线；
+          并执行数据完整性检查与 Formal 门禁（拒绝 offline/offline_mock 与不完整结果）。
 
 输入
     --backtest-dir  基准策略账本目录（ledger_equal_weight.jsonl、rebalance_risk_*.csv）
@@ -66,7 +68,7 @@ def _write_csv(path: Path, rows: list[dict], fields: tuple[str, ...]):
 
 
 def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/performance",
-        matrix=None, start=C.EVAL_START, mode=C.MODE_MOCK):
+        matrix=None, start=C.EVAL_START, mode=C.MODE_MOCK, run_dir=None):
     began = time.perf_counter()
     root = Path(__file__).resolve().parents[1]
     backtest_dir = Path(backtest_dir)
@@ -75,8 +77,8 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
     out_dir = Path(out_dir)
     if not out_dir.is_absolute():
         out_dir = root / out_dir
-    if mode not in (C.MODE_MOCK, C.MODE_FORMAL):
-        raise ValueError(f"未知运行模式：{mode!r}，仅支持 mock / formal")
+    if mode not in (C.MODE_MOCK, C.MODE_OFFLINE, C.MODE_FORMAL):
+        raise ValueError(f"未知运行模式：{mode!r}，仅支持 mock / offline / formal")
 
     signals = [d for d in month_end_signal_dates(matrix)
                if C.EVAL_FIRST_SIGNAL <= d <= C.EVAL_LAST_SIGNAL]
@@ -91,7 +93,7 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
     rebalance_grouped = loader.load_benchmark_rebalance_dir(backtest_dir)
     source = {k: C.DATA_SOURCE_BENCHMARK for k in grouped}
 
-    # 3. 模型策略：优先 5 号正式 CSV；正式模式缺策略直接报错，不补模拟
+    # 3. 模型策略：Offline/Formal 必须使用 Stage4 实际账本，禁止合成替换
     daily_path = rebalance_path = None
     if daily_dir:
         daily_dir_p = Path(daily_dir)
@@ -99,19 +101,30 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
             daily_dir_p = root / daily_dir_p
         daily_path = daily_dir_p / "daily_portfolio.csv"
         rebalance_path = daily_dir_p / "rebalance_risk.csv"
+    stage4_source = (C.DATA_SOURCE_OFFLINE if mode == C.MODE_OFFLINE
+                     else C.DATA_SOURCE_LEDGER)
+    if mode in (C.MODE_OFFLINE, C.MODE_FORMAL):
+        if daily_path is None or not daily_path.exists():
+            raise ValueError(f"{mode} 模式必须提供 Stage4 daily_portfolio.csv")
+        if rebalance_path is None or not rebalance_path.exists():
+            raise ValueError(f"{mode} 模式必须提供 Stage4 rebalance_risk.csv")
     if daily_path and daily_path.exists():
         loaded = loader.read_daily_portfolio(daily_path)
         for key, rows in loaded.items():
+            if key not in C.MODEL_KEYS:
+                continue
             grouped[key] = rows
-            source[key] = C.DATA_SOURCE_DAILY
+            source[key] = stage4_source
     if rebalance_path and rebalance_path.exists():
         loaded_reb = loader.read_rebalance_risk(rebalance_path)
         for key, rows in loaded_reb.items():
+            if key not in C.MODEL_KEYS:
+                continue
             rebalance_grouped[key] = rows
 
     missing_model = [k for k in C.MODEL_KEYS if k not in grouped]
-    if mode == C.MODE_FORMAL and missing_model:
-        raise ValueError(f"正式模式缺少模型策略结果，禁止自动补模拟曲线：{missing_model}")
+    if mode in (C.MODE_OFFLINE, C.MODE_FORMAL) and missing_model:
+        raise ValueError(f"{mode} 模式缺少 Stage4 模型策略结果：{missing_model}")
 
     base_mock = grouped["risk_parity"]
     for key in C.MODEL_KEYS:
@@ -122,8 +135,17 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
                                               cfg["alpha"], cfg["noise_vol"])
         source[key] = C.DATA_SOURCE_MOCK
 
-    # 4. 完整性校验：正式模式严格；Mock 模式也校验已提供数据，但不把模拟当正式结论
+    # 4. 完整性校验：非 Mock 模式严格；Mock 也校验已提供数据
     validation.validate_grouped(grouped, mode=mode)
+    if mode in (C.MODE_OFFLINE, C.MODE_FORMAL):
+        validation.validate_rebalance_tables(rebalance_grouped, grouped, signals)
+    if mode == C.MODE_FORMAL:
+        if run_dir is None:
+            raise ValueError("Formal 模式必须提供 Stage4 运行目录 --run-dir")
+        validation.validate_formal_run(
+            run_dir, grouped, rebalance_grouped, signals,
+            daily_csv=daily_path, rebalance_csv=rebalance_path,
+        )
 
     for key, rows in grouped.items():
         for row in rows:
@@ -176,8 +198,11 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
     log = {
         "started_at": datetime.now().isoformat(timespec="seconds"),
         "mode": mode,
-        "mode_note": ("Mock：结果与图表仅用于流水线测试，不得作为正式研究结论"
-                      if mode == C.MODE_MOCK else "Formal：七种策略均为真实结果，未使用模拟曲线"),
+        "mode_note": {
+            C.MODE_MOCK: "Mock：合成模拟曲线，仅用于绘图流水线测试，不得作为正式研究结论",
+            C.MODE_OFFLINE: "Offline：真实市场数据 + 离线模拟模型决策，使用 Stage4 实际离线账本，仅供完整系统联调",
+            C.MODE_FORMAL: "Formal：真实市场数据 + 真实 Live 模型决策，已通过完整性门禁，未使用模拟曲线",
+        }[mode],
         "eval_window": [start, C.EVAL_END], "rebalances": len(signals),
         "signals": [signals[0], signals[-1]],
         "cost_rate_one_way": C.COST_RATE, "risk_free_annual": C.RISK_FREE_ANNUAL,
@@ -209,13 +234,18 @@ def main():
     parser.add_argument("--out", default="results/performance")
     parser.add_argument("--matrix", default=None)
     parser.add_argument("--start", default=C.EVAL_START)
-    parser.add_argument("--mode", choices=(C.MODE_MOCK, C.MODE_FORMAL), default=C.MODE_MOCK,
-                        help="mock 允许模拟补齐并标注；formal 必须七种真实结果且执行完整性校验")
+    parser.add_argument("--mode", choices=(C.MODE_MOCK, C.MODE_OFFLINE, C.MODE_FORMAL),
+                        default=C.MODE_MOCK,
+                        help="mock 允许模拟补齐并标注；offline 使用 Stage4 离线账本；"
+                             "formal 必须七种真实 Live 结果且执行完整性门禁")
+    parser.add_argument("--run-dir", default=None,
+                        help="Stage4 运行目录（Formal 必填，用于读取 run_config/state/summary/cycles）")
     args = parser.parse_args()
 
     metric_list, log = run(args.backtest_dir, args.daily_dir, args.out, args.matrix,
-                           args.start, args.mode)
-    mode_tag = "[Mock]" if args.mode == C.MODE_MOCK else "[Formal]"
+                           args.start, args.mode, run_dir=args.run_dir)
+    mode_tag = {C.MODE_MOCK: "[Mock]", C.MODE_OFFLINE: "[Offline]",
+                C.MODE_FORMAL: "[Formal]"}[args.mode]
     print(f"{mode_tag} {'策略':<18}{'年化收益':>9}{'年化波动':>9}{'夏普':>7}{'最大回撤':>10}"
           f"{'Calmar':>8}{'CVaR250':>9}{'CVaR全样本':>11}")
     for m in metric_list:

@@ -1,0 +1,89 @@
+{
+  "schema_version": "stage4-run-config-v1",
+  "run_id": "offline_2016",
+  "created_at": "2026-12-02T04:45:09+00:00",
+  "resumed_at": null,
+  "mode": "offline",
+  "api_called": false,
+  "provider": "offline_mock",
+  "config": {
+    "version": "stage4-v1",
+    "mode": "offline",
+    "allow_live_api": false,
+    "backtest": {
+      "start_date": "2016-01-01",
+      "end_date": "2016-12-31",
+      "min_signal_history_observations": 500,
+      "weight_bounds": null,
+      "solver_max_iter": 200
+    },
+    "initial_conditions": {
+      "initial_nav": 1000000.0,
+      "initial_weights": {
+        "510300": 0.3333333333333333,
+        "511010": 0.3333333333333333,
+        "518880": 0.3333333333333333
+      },
+      "initial_risk_budget": {
+        "510300": 0.3333333333333333,
+        "511010": 0.3333333333333333,
+        "518880": 0.3333333333333333
+      }
+    },
+    "execution": {
+      "cost_rate_one_way": 0.0003,
+      "risk_window_days": 250,
+      "t_plus_one": true
+    },
+    "output": {
+      "root": "stage4/examples",
+      "run_id": "offline_2016",
+      "save_daily": true,
+      "save_per_group": true,
+      "checkpoint_every_group": true
+    },
+    "_note": "All values are configurable. start_date/end_date will be finalised by member 2; weight_bounds by member 4. null means 'use the available frozen-data range' for dates and 'main experiment 0<=w<=1' for bounds."
+  },
+  "config_hash": "65977e100c7514f6073015cd80d9a1692d44f7e40a0251cd2d3363a9db0b9b17",
+  "matrix": {
+    "path": "data/unified_returns.xlsx",
+    "sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+    "rows": 3236
+  },
+  "resolved": {
+    "signals": [
+      "2016-01-29",
+      "2016-02-29",
+      "2016-03-31",
+      "2016-04-29",
+      "2016-05-31",
+      "2016-06-30",
+      "2016-07-29",
+      "2016-08-31",
+      "2016-09-30",
+      "2016-10-31",
+      "2016-11-30"
+    ],
+    "signal_count": 11,
+    "requested_start_date": "2016-01-01",
+    "requested_end_date": "2016-12-31",
+    "effective_start_date": "2016-01-04",
+    "effective_end_date": "2016-12-30",
+    "first_signal_date": "2016-01-29",
+    "last_signal_date": "2016-11-30",
+    "first_trade_date": "2016-02-01",
+    "last_trade_date": "2016-12-01",
+    "data_start_date": "2013-07-30",
+    "data_end_date": "2026-11-20",
+    "trading_days": 3236,
+    "min_signal_history_observations": 500
+  },
+  "versions": {
+    "python": "3.13.5",
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scipy": "1.18.0"
+  },
+  "git_commit": "8040ce6",
+  "finished_at": "2026-12-02T04:45:16+00:00"
+}

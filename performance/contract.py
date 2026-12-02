@@ -29,10 +29,14 @@ COST_RATE = 0.0003                   # 买卖双边各 0.03%
 ASSET_CODES = ("510300", "511010", "518880")
 ASSET_NAMES = {"510300": "沪深300ETF", "511010": "国债ETF", "518880": "黄金ETF"}
 
-MODE_MOCK = "mock"
-MODE_FORMAL = "formal"
+MODE_MOCK = "mock"                   # 合成模拟曲线，仅用于绘图流水线测试
+MODE_OFFLINE = "offline"             # 真实市场数据 + 离线模拟模型决策
+MODE_FORMAL = "formal"               # 真实市场数据 + 真实 Live 模型决策
+MODE_LIVE = "live"                   # Stage4 账本内的真实调用模式标识
 DATA_SOURCE_BENCHMARK = "benchmark_ledger"
 DATA_SOURCE_DAILY = "daily_portfolio.csv"
+DATA_SOURCE_LEDGER = "stage4_ledger"
+DATA_SOURCE_OFFLINE = "stage4_offline_ledger"
 DATA_SOURCE_MOCK = "synthetic_mock"
 
 # --------------------------------------------------------------------------- #
@@ -50,6 +54,15 @@ STRATEGIES = {
 BENCHMARK_KEYS = tuple(k for k, v in STRATEGIES.items() if v["kind"] == "benchmark")
 MODEL_KEYS = tuple(k for k, v in STRATEGIES.items() if v["kind"] == "model")
 
+# 模型实验组 A/B/C/D 与唯一策略标识的映射；Stage4 导出与 3 号加载共用。
+GROUP_STRATEGY = {
+    "A": "A_no_feedback",
+    "B": "B_return_feedback",
+    "C": "C_risk_feedback",
+    "D": "D_attribution_feedback",
+}
+STRATEGY_GROUP = {value: key for key, value in GROUP_STRATEGY.items()}
+
 # --------------------------------------------------------------------------- #
 # 三、统一结果表字段（与 5 号对齐；新增字段仅用于结果输出与研究分析）
 # --------------------------------------------------------------------------- #
@@ -58,16 +71,21 @@ MODEL_KEYS = tuple(k for k, v in STRATEGIES.items() if v["kind"] == "model")
 # 不得把资金权重 w_i 当作风险预算。
 _CORE_FIELDS = (
     "date", "strategy", "group",
-    "beginning_nav", "pre_trade_nav", "ending_nav",
-    "gross_return", "net_return", "cost_amount", "cost_rate", "turnover",
+    "beginning_nav", "pre_trade_nav", "ending_nav", "nav",
+    "gross_return", "net_return", "daily_return", "evaluation_return",
+    "cost_amount", "cost_rate", "turnover", "is_rebalance",
 )
 _ASSET_DAILY_FIELDS = tuple(
     prefix + "_" + code
-    for prefix in ("ret", "w", "budget", "rc", "dev")
+    for prefix in ("ret", "w_begin", "w", "budget", "rc", "dev")
     for code in ASSET_CODES
 )
-_CONCENTRATION_FIELDS = ("max_rc", "max_rc_asset", "neff", "hhi", "concentration_alert")
-_STATE_FIELDS = ("market_state", "market_state_label")
+_CONCENTRATION_FIELDS = (
+    "weight_neff", "risk_neff", "max_weight",
+    "max_rc", "max_rc_asset", "neff", "hhi", "concentration_alert",
+    "budget_deviation",
+)
+_STATE_FIELDS = ("signal_date", "market_state", "market_state_label")
 _OUTPUT_FIELDS = ("mode", "data_source")
 
 # daily_portfolio.csv：一行 = 一个策略 × 一个交易日。
@@ -80,16 +98,29 @@ DAILY_PORTFOLIO_FIELDS = (
 )
 
 # rebalance_risk.csv：一次调仓一行，供 4 号风险归因与 3 号分状态对比使用。
+# 预算三口径：target_budget_*（模型原始）、smoothed_budget_*（平滑后）、
+# budget_*（实际生效）；风险贡献两口径：rc_before_*（信号日收盘持仓）与
+# rc_*（成交后持仓），两者都使用同一信号日协方差。
+_REBALANCE_CORE_FIELDS = (
+    "as_of_date", "signal_date", "trade_date", "strategy", "group",
+    "decision_status", "ledger_period_status", "status",
+    "market_state", "market_state_label", "strategic_status",
+    "tactical_status", "confidence",
+)
 REBALANCE_RISK_FIELDS = (
-    "trade_date", "signal_date", "strategy", "group", "status",
-    *("target_" + c for c in ASSET_CODES),
-    *("amount_" + c for c in ASSET_CODES),
-    "pre_trade_nav", "cost_amount", "cost_rate", "turnover",
+    *_REBALANCE_CORE_FIELDS,
+    *("target_budget_" + c for c in ASSET_CODES),
+    *("smoothed_budget_" + c for c in ASSET_CODES),
     *("budget_" + c for c in ASSET_CODES),
+    *("target_" + c for c in ASSET_CODES),
+    *("w_" + c for c in ASSET_CODES),
+    *("amount_" + c for c in ASSET_CODES),
+    "pre_trade_nav", "turnover", "cost_amount", "cost_rate",
+    *("rc_before_" + c for c in ASSET_CODES),
     *("rc_" + c for c in ASSET_CODES),
     *("dev_" + c for c in ASSET_CODES),
     *_CONCENTRATION_FIELDS,
-    *_STATE_FIELDS,
+    "fallback_used", "fallback_action", "fallback_reason",
     *_OUTPUT_FIELDS,
 )
 
@@ -110,6 +141,21 @@ METRIC_FIELDS = (
 # 但一旦给出就必须是有限值，不得用 0 静默填补。
 REQUIRED_DAILY_NUMERIC = (
     "beginning_nav", "pre_trade_nav", "ending_nav",
-    "gross_return", "net_return", "cost_amount", "turnover",
+    "gross_return", "net_return", "daily_return", "evaluation_return",
+    "cost_amount", "turnover",
+    *("ret_" + c for c in ASSET_CODES),
+    *("w_begin_" + c for c in ASSET_CODES),
     *("w_" + c for c in ASSET_CODES),
+)
+
+# 调仓表正式模式必须存在的数值字段；benchmark 不适用风险预算时允许为空，
+# 但 model 策略（A-D）一旦缺 rc_before_*/rc_*/dev_* 即视为结果不完整。
+REQUIRED_REBALANCE_NUMERIC = (
+    "pre_trade_nav", "cost_amount", "turnover",
+    *("target_" + c for c in ASSET_CODES),
+    *("w_" + c for c in ASSET_CODES),
+    *("amount_" + c for c in ASSET_CODES),
+    *("rc_before_" + c for c in ASSET_CODES),
+    *("rc_" + c for c in ASSET_CODES),
+    *("dev_" + c for c in ASSET_CODES),
 )

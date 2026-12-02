@@ -1,0 +1,16 @@
+{
+  "version": "stage4-v1",
+  "_note": "Independent robustness preset only. Per-asset weight bounds [0.05, 0.60]; not part of the formal main experiment, which keeps weight_bounds=null (0<=w<=1, budget sums to 1).",
+  "mode": "offline",
+  "allow_live_api": false,
+  "backtest": {
+    "start_date": "2015-09-01",
+    "end_date": "2026-11-20",
+    "first_signal_date": "2015-08-31",
+    "last_signal_date": "2026-10-30",
+    "expected_signal_count": 135,
+    "min_signal_history_observations": 500,
+    "weight_bounds": [0.05, 0.6],
+    "solver_max_iter": 200
+  }
+}

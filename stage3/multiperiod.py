@@ -4,22 +4,28 @@ Each experiment group owns an independent ledger plan.  At every signal date
 the runner reconstructs that group's actual holdings, effective risk budget,
 NAV and historical feedback from the frozen ledger, then carries the accepted
 decision (or fallback) into the next trading day and subsequent signal period.
+
+The runner is shared by the stage-three integration examples and the stage-four
+formal batch entry.  Stage four passes unified initial conditions, an explicit
+signal range, a checkpoint callback and optionally restored records; the core
+decision/ledger loop is otherwise unchanged.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from backtest_engine.from_interface import load_returns
-from backtest_engine.ledger import COST_RATE, run_backtest
-from baseline_strategies.state_indicators import compute_evidence
-from data_processing.data_interface import (
-    get_market_data_input,
-    month_end_signal_dates,
-    next_trading_day,
+from backtest_engine.from_interface import (
+    month_end_signal_dates as month_end_signal_dates_from_dates,
 )
+from backtest_engine.ledger import COST_RATE, INITIAL_CAPITAL, run_backtest
+from baseline_strategies.state_indicators import compute_evidence
+from data_processing.data_interface import get_market_data_input
 from data_processing.feature_builder import ASSETS, read_matrix
+from interfaces.data_schema import validate_risk_budget, validate_weights
 from llm_decision.dual_state import context_hash, summarize_state_context, validate_state_context
 from llm_decision.fallback import resolve_fallback
 from llm_decision.validator import build_model_input, validate_decision_output
@@ -44,17 +50,65 @@ from .integration import (
 
 
 DEFAULT_THREE_CYCLES = ("2026-08-31", "2026-09-30", "2026-10-30")
+DEFAULT_MIN_SIGNAL_HISTORY = 500
 
 
-def _validate_signal_dates(signal_dates, matrix):
-    dates = list(signal_dates)
-    if len(dates) < 1 or dates != sorted(set(dates)):
+def _validate_signal_dates(signal_dates, dates, min_history=DEFAULT_MIN_SIGNAL_HISTORY):
+    """Validate ordered month-end signals and their required history."""
+
+    dates = list(dates)
+    selected = list(signal_dates)
+    if len(selected) < 1 or selected != sorted(set(selected)):
         raise ValueError("signal_dates must be non-empty, unique and ascending")
-    valid = set(month_end_signal_dates(matrix))
-    invalid = [day for day in dates if day not in valid]
+    valid = set(month_end_signal_dates_from_dates(dates))
+    invalid = [day for day in selected if day not in valid]
     if invalid:
         raise ValueError(f"not a completed month-end signal date: {invalid}")
-    return dates
+    index = {day: i for i, day in enumerate(dates)}
+    missing = [day for day in selected if day not in index]
+    if missing:
+        raise ValueError(f"signal date not in the common trading calendar: {missing}")
+    too_short = [day for day in selected if index[day] < min_history]
+    if too_short:
+        earliest = next(
+            (day for day in sorted(valid) if index[day] >= min_history), None
+        )
+        raise ValueError(
+            f"signal dates need at least {min_history} prior observations: {too_short}; "
+            f"earliest supported month-end signal is {earliest}"
+        )
+    no_next = [day for day in selected if index[day] + 1 >= len(dates)]
+    if no_next:
+        raise ValueError(f"signal date has no next trading day: {no_next}")
+    return selected
+
+
+def _signals_in_range(dates, start_date=None, end_date=None,
+                      min_history=DEFAULT_MIN_SIGNAL_HISTORY):
+    """Auto-generate month-end signals inside ``[start_date, end_date]``."""
+
+    dates = list(dates)
+    all_signals = month_end_signal_dates_from_dates(dates)
+    index = {day: i for i, day in enumerate(dates)}
+    selected = [
+        day for day in all_signals
+        if (start_date is None or day >= start_date)
+        and (end_date is None or day <= end_date)
+    ]
+    if start_date is None:
+        selected = [day for day in selected if index[day] >= min_history]
+    if end_date is not None:
+        selected = [
+            day for day in selected
+            if index[day] + 1 < len(dates) and dates[index[day] + 1] <= end_date
+        ]
+    if not selected:
+        raise ValueError(
+            "backtest range contains no completed month-end signal: "
+            f"start={start_date!r} end={end_date!r} "
+            f"data={dates[0]}..{dates[-1]}"
+        )
+    return _validate_signal_dates(selected, dates, min_history)
 
 
 def _state_context(signal_date, matrix):
@@ -88,55 +142,227 @@ def _fallback_trade(trade_row):
     }
 
 
+def _resolve_initial_weights(initial_weights):
+    """Return per-group initial capital weights.
+
+    ``None`` keeps the legacy stage-three fixtures (one distinct warm start per
+    group).  A mapping is applied identically to A/B/C/D, which is what the
+    stage-four formal batch requires.
+    """
+
+    if initial_weights is None:
+        return {group: dict(DEFAULT_PREVIOUS_WEIGHTS[group]) for group in GROUPS}, False
+    if not validate_weights(initial_weights):
+        raise ValueError("initial_weights must be a valid 0..1 weight vector summing to 1")
+    shared = {code: float(initial_weights[code]) for code in ASSETS}
+    return {group: dict(shared) for group in GROUPS}, True
+
+
+def _resolve_initial_budget(initial_budget, initial_weights):
+    if initial_budget is None:
+        return {group: dict(initial_weights[group]) for group in GROUPS}
+    if not validate_risk_budget(initial_budget):
+        raise ValueError("initial_risk_budget must be a valid positive budget summing to 1")
+    shared = {code: float(initial_budget[code]) for code in ASSETS}
+    return {group: dict(shared) for group in GROUPS}
+
+
+def _restore_progress(restored_records, signal_dates, dates):
+    """Rebuild plans / processed signals / run ids from checkpoint records."""
+
+    if not restored_records:
+        return {}
+    signal_index = {day: i for i, day in enumerate(signal_dates)}
+    date_index = {day: i for i, day in enumerate(dates)}
+    restored = {}
+    for record in restored_records:
+        try:
+            cycle_index = int(record["cycle_index"])
+            group = record["group"]
+            signal_date = record["signal_date"]
+            trade_date = record["trade_date"]
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError(f"invalid restored record: {error}") from error
+        if group not in GROUPS:
+            raise ValueError(f"restored record has unknown group: {group!r}")
+        if signal_date not in signal_index:
+            raise ValueError(f"restored signal date not in this run: {signal_date}")
+        if cycle_index != signal_index[signal_date] + 1:
+            raise ValueError(
+                f"restored cycle_index {cycle_index} does not match signal {signal_date}"
+            )
+        expected_trade = dates[date_index[signal_date] + 1]
+        if trade_date != expected_trade:
+            raise ValueError(
+                f"restored trade date {trade_date} does not match {expected_trade}"
+            )
+        key = (cycle_index, group)
+        if key in restored:
+            raise ValueError(f"duplicated restored record: cycle {cycle_index} group {group}")
+        restored[key] = record
+
+    # Each group's checkpoints must be a prefix of the signal sequence.
+    for group in GROUPS:
+        indices = sorted(index for (index, item_group) in restored if item_group == group)
+        if indices != list(range(1, len(indices) + 1)):
+            raise ValueError(f"group {group} checkpoint sequence is not a contiguous prefix")
+    return restored
+
+
 def run_multiperiod(
-    signal_dates=DEFAULT_THREE_CYCLES,
+    signal_dates=None,
     output_dir: str | Path | None = None,
     matrix_path: str | Path | None = None,
     decision_provider=None,
     mode: str = OFFLINE_MODE,
     allow_live_api: bool = False,
+    *,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    initial_weights=None,
+    initial_budget=None,
+    initial_nav: float | None = None,
+    weight_bounds=None,
+    solver_max_iter: int = 200,
+    min_signal_history: int = DEFAULT_MIN_SIGNAL_HISTORY,
+    restored_records=None,
+    on_record=None,
+    run_prefix: str = "stage3",
 ):
-    """Run independent A-D ledgers across ordered monthly signal dates."""
+    """Run independent A-D ledgers across ordered monthly signal dates.
+
+    ``signal_dates`` may be omitted when ``start_date`` / ``end_date`` are
+    given; month-end signal dates are then generated automatically.  Signals are
+    month-end dates inside the requested range, and the first execution is the
+    next common trading day.
+
+    ``restored_records`` skips decisions already persisted by a checkpoint and
+    rebuilds the corresponding ledger plans, so a resumed run never calls the
+    decision provider again for completed (cycle, group) pairs.
+    """
 
     provider = select_decision_provider(mode, decision_provider, allow_live_api)
     root = Path(__file__).resolve().parents[1]
     matrix = Path(matrix_path) if matrix_path else root / "data" / "unified_returns.xlsx"
     matrix = matrix.resolve()
-    signal_dates = _validate_signal_dates(signal_dates, matrix)
     records = read_matrix(matrix)
     dates, returns = load_returns(matrix)
+    records_by_date = dict(records)
+    date_index = {day: index for index, day in enumerate(dates)}
+
+    if signal_dates is None:
+        if start_date is None and end_date is None:
+            raise ValueError("signal_dates or start_date/end_date must be provided")
+        signal_dates = _signals_in_range(
+            dates, start_date=start_date, end_date=end_date,
+            min_history=min_signal_history,
+        )
+    else:
+        signal_dates = _validate_signal_dates(signal_dates, dates, min_signal_history)
+
+    resolved_weights, unified_initial = _resolve_initial_weights(initial_weights)
+    resolved_budgets = _resolve_initial_budget(initial_budget, resolved_weights)
+    nav = INITIAL_CAPITAL if initial_nav is None else float(initial_nav)
+    if not math.isfinite(nav) or nav <= 0:
+        raise ValueError(f"initial_nav must be a positive finite number, got {initial_nav!r}")
+
+    restored = _restore_progress(restored_records, signal_dates, dates)
+
     plans = {group: {} for group in GROUPS}
     processed_signals = {group: [] for group in GROUPS}
     prior_run_id = {group: None for group in GROUPS}
     group_records = {group: [] for group in GROUPS}
-    events = []
+
+    def plans_from(record):
+        if record["ledger_period_status"] != "applied":
+            return None
+        budget = record.get("smoothed_risk_budget")
+        if budget is None:
+            raise ValueError(
+                f"restored applied record {record['run_id']} has no effective budget"
+            )
+        return {
+            "weights": dict(record["target_weights"]),
+            "budget": dict(budget),
+            "signal_date": record["signal_date"],
+        }
+
+    for group in GROUPS:
+        items = sorted(
+            (record for (_, item_group), record in restored.items() if item_group == group),
+            key=lambda item: item["cycle_index"],
+        )
+        for record in items:
+            processed_signals[group].append(record["signal_date"])
+            plan_item = plans_from(record)
+            if plan_item is not None:
+                plans[group][record["trade_date"]] = plan_item
+            group_records[group].append(record)
+            prior_run_id[group] = record["run_id"]
+
+    # Unified initial conditions must produce exactly the same warm-up history
+    # for every group.  The first pre-signal ledger is reused in cycle one.
+    first_signal = signal_dates[0]
+    first_slice, first_returns = _slice_inputs(dates, returns, first_signal)
+    warmup_pre = {}
+    warmup_digests = {}
+    for group in GROUPS:
+        pre_ledger = run_backtest(
+            first_returns,
+            {},
+            first_slice,
+            group=group,
+            initial=nav,
+            bounds=weight_bounds,
+            warm_start=resolved_weights[group],
+            initial_budget=resolved_budgets[group],
+            signals=[],
+        )
+        history = _history_from_ledger(pre_ledger)
+        warmup_pre[group] = (pre_ledger, history)
+        warmup_digests[group] = _json_hash(history)
+    all_warmups_equal = len(set(warmup_digests.values())) == 1
+    if unified_initial and not all_warmups_equal:
+        raise ValueError(
+            "unified initial conditions produced different warm-up histories across groups"
+        )
+    warmup_history_sha256 = (
+        next(iter(warmup_digests.values())) if all_warmups_equal else None
+    )
 
     for cycle_index, signal_date in enumerate(signal_dates, 1):
-        signal_index = dates.index(signal_date)
-        if signal_index < 500:
-            raise ValueError("every signal date needs at least 500 prior observations")
-        trade_date = next_trading_day(signal_date, matrix)
-        if trade_date is None:
-            raise ValueError(f"{signal_date} has no next trading day")
+        # Skip the expensive market-data/state work for fully restored cycles.
+        if all((cycle_index, group) in restored for group in GROUPS):
+            continue
+        signal_index = date_index[signal_date]
+        trade_date = dates[signal_index + 1]
         base_date = dates[signal_index - 250]
         market_data = get_market_data_input(signal_date, matrix)
         state_context = _state_context(signal_date, matrix)
         signal_dates_slice, signal_returns = _slice_inputs(dates, returns, signal_date)
         trade_dates_slice, trade_returns = _slice_inputs(dates, returns, trade_date)
-        daily_returns = dict(records)[signal_date]
+        daily_returns = records_by_date[signal_date]
         covariance, shrinkage = covariance_at(records, signal_date)
 
         for group in GROUPS:
-            warm_start = dict(DEFAULT_PREVIOUS_WEIGHTS[group])
-            before_ledger = run_backtest(
-                signal_returns,
-                plans[group],
-                signal_dates_slice,
-                group=group,
-                warm_start=warm_start,
-                signals=processed_signals[group],
-            )
-            history = _history_from_ledger(before_ledger)
+            if (cycle_index, group) in restored:
+                continue
+            warm_start = dict(resolved_weights[group])
+            if cycle_index == 1:
+                before_ledger, history = warmup_pre[group]
+            else:
+                before_ledger = run_backtest(
+                    signal_returns,
+                    plans[group],
+                    signal_dates_slice,
+                    group=group,
+                    initial=nav,
+                    bounds=weight_bounds,
+                    warm_start=warm_start,
+                    initial_budget=resolved_budgets[group],
+                    signals=processed_signals[group],
+                )
+                history = _history_from_ledger(before_ledger)
             before_row = before_ledger.rows[-1]
             current_weights_list = closing_weights(history[-1], daily_returns)
             current_weights = dict(zip(ASSETS, current_weights_list))
@@ -149,12 +375,17 @@ def run_multiperiod(
                 base_date if group == "D" else None,
             )
             feedback = None if group == "A" else feedback_raw
-            model_input = build_model_input(
-                market_data,
-                group,
-                feedback=feedback,
-                state_context=state_context,
-            )
+            try:
+                model_input = build_model_input(
+                    market_data,
+                    group,
+                    feedback=feedback,
+                    state_context=state_context,
+                )
+            except ValueError as error:
+                raise ValueError(
+                    f"{group} {signal_date} feedback/input error: {error}"
+                ) from error
             if set(model_input.get("feedback", {})) != _feedback_keys(group):
                 raise ValueError(f"{group} feedback isolation failed at {signal_date}")
 
@@ -181,6 +412,7 @@ def run_multiperiod(
                     current_weights_list,
                     covariance,
                     signal_date,
+                    max_iter=solver_max_iter,
                 )
                 if proposal["status"] != "proposal":
                     raise ValueError("risk-budget solver did not converge")
@@ -216,7 +448,10 @@ def run_multiperiod(
                 plans[group],
                 trade_dates_slice,
                 group=group,
+                initial=nav,
+                bounds=weight_bounds,
                 warm_start=warm_start,
+                initial_budget=resolved_budgets[group],
                 signals=processed_signals[group],
             )
             trade_row = next(row for row in execution.rows if row["date"] == trade_date)
@@ -230,13 +465,14 @@ def run_multiperiod(
 
             after_weights = _after_trade_weights(trade_row, target_weights, applied)
             after_budget = dict(trade_row["effective_budget"])
-            run_id = f"stage3-{signal_date.replace('-', '')}-{group}-{mode}"
+            run_id = f"{run_prefix}-{signal_date.replace('-', '')}-{group}-{mode}"
             record = {
                 "run_id": run_id,
                 "previous_cycle_run_id": prior_run_id[group],
                 "cycle_index": cycle_index,
                 "mode": mode,
                 "api_called": mode == LIVE_MODE,
+                "provider": metadata.get("provider") or metadata.get("model") or mode,
                 "group": group,
                 "signal_date": signal_date,
                 "trade_date": trade_date,
@@ -284,8 +520,12 @@ def run_multiperiod(
                 "covariance_shrinkage": shrinkage,
             }
             group_records[group].append(record)
-            events.append(record)
             prior_run_id[group] = run_id
+            if on_record is not None:
+                on_record(record)
+
+    events = [record for group in GROUPS for record in group_records[group]]
+    events.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
 
     carry_forward_ok = all(
         records_for_group[index]["state_before"]["effective_budget"]
@@ -293,10 +533,26 @@ def run_multiperiod(
         for records_for_group in group_records.values()
         for index in range(1, len(records_for_group))
     )
+    token_totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    api_call_count = 0
+    models = set()
+    for event in events:
+        if event.get("api_called"):
+            api_call_count += 1
+        metadata = event.get("decision_metadata") or {}
+        for key in token_totals:
+            value = metadata.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                token_totals[key] += value
+        if metadata.get("model"):
+            models.add(str(metadata["model"]))
     summary = {
         "mode": mode,
         "api_called": mode == LIVE_MODE,
         "paid_api_cost": 0 if mode == OFFLINE_MODE else None,
+        "api_call_count": api_call_count,
+        "token_totals": token_totals,
+        "models": sorted(models),
         "matrix_path": (
             matrix.relative_to(root).as_posix()
             if matrix.is_relative_to(root)
@@ -309,6 +565,8 @@ def run_multiperiod(
         "cycles": len(signal_dates),
         "groups": list(GROUPS),
         "decisions": len(events),
+        "restored_decisions": len(restored),
+        "new_decisions": len(events) - len(restored),
         "fallback_events": sum(event["fallback_used"] for event in events),
         "all_no_lookahead": all(event["no_lookahead"] for event in events),
         "carry_forward_ok": carry_forward_ok,
@@ -316,6 +574,19 @@ def run_multiperiod(
             set(event["model_input"].get("feedback", {})) == _feedback_keys(event["group"])
             for event in events
         ),
+        "initial_conditions": {
+            "initial_nav": nav,
+            "initial_weights": dict(resolved_weights["A"]),
+            "initial_risk_budget": dict(resolved_budgets["A"]),
+            "unified_across_groups": unified_initial,
+            "weight_bounds": None if weight_bounds is None else list(weight_bounds),
+            "solver_max_iter": solver_max_iter,
+            "min_signal_history": min_signal_history,
+        },
+        "initial_conditions_identical": all_warmups_equal,
+        "warmup_history_sha256": warmup_history_sha256,
+        "requested_start_date": start_date,
+        "requested_end_date": end_date,
         "output_sha256": {},
     }
 

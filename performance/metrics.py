@@ -4,8 +4,9 @@
 对象换成统一结果表（daily_portfolio.csv 的行），便于 5 号模型策略与 3 号基准策略
 走同一条绩效流水线：
 
-- 起点：start 日成交前净值归一为 1.0，首日收益 = 当日期末净值 / 期初净值 − 1
-  （不把成交前的市场收益算进正式区间）；
+- 起点：start 日成交前净值归一为 1.0，首日评价收益 = 当日期末净值 / 成交前净值 − 1
+  （不把成交前的市场收益算进正式区间）；其后使用 ``evaluation_return``，缺失时
+  回退真实账本 ``net_return``，保证全区间累计收益与归一化 NAV 完全一致；
 - 年化：250 个交易日；夏普扣 1.5% 年化无风险利率；
 - CVaR95 保留两套口径：
   * ``cvar_95_recent250``：反馈口径，最近 250 日净收益，12 笔全额 + 第 13 笔半额，
@@ -87,6 +88,40 @@ def _aligned_rows(rows: list[dict], start: str) -> list[dict]:
     return sorted(picked, key=lambda r: str(r["date"]))
 
 
+def _anchored_returns(rows: list[dict]) -> list[float]:
+    """评价收益序列：起点日成交前净值归一为 1.0。
+
+    首日使用 ``evaluation_return``（缺失时回退为 ``ending_nav / pre_trade_nav - 1``），
+    其余交易日优先使用 ``evaluation_return``，缺失时回退账本 ``net_return``。
+    ``pre_trade_nav`` 缺失时才回退 ``beginning_nav``，保证与
+    ``backtest_engine.ledger.summarize_formal`` 同一锚点口径。
+    """
+
+    first = rows[0]
+    base = first.get("pre_trade_nav")
+    if base is None:
+        base = first.get("beginning_nav")
+    if base is None or not math.isfinite(base) or base <= 0:
+        raise ValueError("起点日缺少有效的成交前净值，无法归一")
+    value = first.get("evaluation_return")
+    if value is None:
+        value = float(first["ending_nav"]) / float(base) - 1.0
+    rets = [float(value)]
+    for row in rows[1:]:
+        value = row.get("evaluation_return")
+        if value is None:
+            value = row["net_return"]
+        rets.append(float(value))
+    return rets
+
+
+def _cumulative_nav(rets: list[float]) -> list[float]:
+    navs = [1.0]
+    for ret in rets:
+        navs.append(navs[-1] * (1.0 + ret))
+    return navs
+
+
 def nav_series(rows: list[dict], start: str = C.EVAL_START) -> dict:
     """返回归一净值序列与回撤序列，供绘图与一致性核对。
 
@@ -95,17 +130,9 @@ def nav_series(rows: list[dict], start: str = C.EVAL_START) -> dict:
     rows = _aligned_rows(rows, start)
     if not rows:
         raise ValueError(f"绩效区间 {start} 之后没有交易日数据")
-    base = rows[0].get("beginning_nav") or rows[0].get("pre_trade_nav")
-    if base is None or not math.isfinite(base) or base <= 0:
-        raise ValueError("起点日缺少有效的期初/成交前净值，无法归一")
-
-    rets = [rows[0]["ending_nav"] / base - 1.0]
-    navs = [1.0, 1.0 * (1.0 + rets[0])]
-    dates = [rows[0]["date"], rows[0]["date"]]
-    for r in rows[1:]:
-        rets.append(float(r["net_return"]))
-        navs.append(navs[-1] * (1.0 + r["net_return"]))
-        dates.append(r["date"])
+    rets = _anchored_returns(rows)
+    navs = _cumulative_nav(rets)
+    dates = [rows[0]["date"]] + [row["date"] for row in rows]
 
     peak, dd = navs[0], [0.0]
     for nav in navs[1:]:
@@ -124,15 +151,8 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
     rows = _aligned_rows(rows, start)
     if not rows:
         raise ValueError(f"绩效区间 {start} 之后没有交易日数据")
-    base = rows[0].get("beginning_nav") or rows[0].get("pre_trade_nav")
-    if base is None or not math.isfinite(base) or base <= 0:
-        raise ValueError("起点日缺少有效的期初/成交前净值，无法归一")
-
-    rets = [rows[0]["ending_nav"] / base - 1.0]
-    navs = [1.0, 1.0 * (1.0 + rets[0])]
-    for r in rows[1:]:
-        rets.append(float(r["net_return"]))
-        navs.append(navs[-1] * (1.0 + r["net_return"]))
+    rets = _anchored_returns(rows)
+    navs = _cumulative_nav(rets)
 
     n = len(rets)
     rf_daily = (1.0 + C.RISK_FREE_ANNUAL) ** (1.0 / C.TRADING_DAYS) - 1.0

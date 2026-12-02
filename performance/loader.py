@@ -40,39 +40,84 @@ def _num(value):
 # 一、基准策略账本 → 统一行
 # --------------------------------------------------------------------------- #
 def benchmark_rows(ledger_path: Path, strategy: str) -> list[dict]:
-    """读 backtest_engine 账本 JSONL，输出统一 daily_portfolio 行。"""
-    rows: list[dict] = []
+    """读 backtest_engine 账本 JSONL，输出统一 daily_portfolio 行。
+
+    ``actual_weights`` 是收益发生前权重，日末权重取下一交易日账本的
+    ``actual_weights``；最后一行按当日收益漂移归一。传统基准没有适用的风险
+    预算目标，``budget_*`` / ``rc_*`` / ``dev_*`` 保留空值，不伪造。
+    """
+    records: list[dict] = []
     with open(ledger_path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
-            rec = json.loads(line)
-            weights = rec["actual_weights"]
-            budget = rec["effective_budget"]
-            asset_returns = rec.get("asset_returns", {})
-            row = {
-                "date": rec["date"], "strategy": strategy,
-                "group": C.STRATEGIES[strategy]["group"],
-                "beginning_nav": float(rec["beginning_nav"]),
-                "pre_trade_nav": float(rec["pre_trade_nav"]),
-                "ending_nav": float(rec["ending_nav"]),
-                "gross_return": float(rec["gross_return"]),
-                "net_return": float(rec["net_return"]),
-                "cost_amount": float(rec["cost_amount"]),
-                "cost_rate": float(rec.get("cost_rate", 0.0)),
-                "turnover": float(rec["turnover"]),
-                "market_state": "", "market_state_label": "",
+            records.append(json.loads(line))
+
+    base_nav = None
+    for rec in records:
+        if rec["date"] >= C.EVAL_START:
+            base_nav = float(rec["pre_trade_nav"])
+            break
+    if base_nav is None or base_nav <= 0:
+        raise ValueError(f"{ledger_path} 在评价区间内没有可用账本行")
+
+    nav = 1.0
+    anchored = False
+    rows: list[dict] = []
+    for index, rec in enumerate(records):
+        weights = rec["actual_weights"]
+        asset_returns = rec.get("asset_returns", {})
+        if index + 1 < len(records):
+            end_weights = records[index + 1]["actual_weights"]
+        else:
+            scale = 1.0 + float(rec["gross_return"])
+            end_weights = {
+                code: float(weights[code]) * (1.0 + float(asset_returns[code])) / scale
+                for code in C.ASSET_CODES
             }
-            for code in C.ASSET_CODES:
-                row[f"ret_{code}"] = _num(asset_returns.get(code))
-                row[f"w_{code}"] = float(weights[code])
-                row[f"budget_{code}"] = float(budget[code])
-                row[f"rc_{code}"] = None
-                row[f"dev_{code}"] = None
-            for field in C._CONCENTRATION_FIELDS:
-                row[field] = None
-            rows.append(row)
+        net_return = float(rec["net_return"])
+        evaluation_return = net_return
+        if rec["date"] >= C.EVAL_START:
+            # 首个评价日以成交前净值为 1.0 锚点：只取当日成交后收益，
+            # 不把 2015-08-31 收盘到评价首日成交前的隔夜收益计入正式区间。
+            # 必须用显式 anchored 标志，不能依赖 ``rows`` 是否为空——预热行
+            # 也会被 append（末尾才过滤），否则首日会错误地按 net_return 累乘。
+            if not anchored:
+                nav = float(rec["ending_nav"]) / base_nav
+                evaluation_return = nav - 1.0
+                anchored = True
+            else:
+                nav *= 1.0 + net_return
+                evaluation_return = net_return
+        row = {
+            "date": rec["date"], "strategy": strategy,
+            "group": C.STRATEGIES[strategy]["group"],
+            "beginning_nav": float(rec["beginning_nav"]),
+            "pre_trade_nav": float(rec["pre_trade_nav"]),
+            "ending_nav": float(rec["ending_nav"]),
+            "nav": nav,
+            "gross_return": float(rec["gross_return"]),
+            "net_return": net_return,
+            "daily_return": net_return,
+            "evaluation_return": evaluation_return,
+            "cost_amount": float(rec["cost_amount"]),
+            "cost_rate": float(rec.get("cost_rate", 0.0)),
+            "turnover": float(rec["turnover"]),
+            "is_rebalance": float(rec["turnover"]) > 0.0,
+            "market_state": "", "market_state_label": "",
+            "mode": "", "data_source": C.DATA_SOURCE_BENCHMARK,
+        }
+        for code in C.ASSET_CODES:
+            row[f"ret_{code}"] = _num(asset_returns.get(code))
+            row[f"w_begin_{code}"] = float(weights[code])
+            row[f"w_{code}"] = float(end_weights[code])
+            row[f"budget_{code}"] = None
+            row[f"rc_{code}"] = None
+            row[f"dev_{code}"] = None
+        for field in C._CONCENTRATION_FIELDS:
+            row[field] = None
+        rows.append(row)
     return [r for r in rows if r["date"] >= C.EVAL_START]
 
 
@@ -87,6 +132,14 @@ def load_benchmark_dir(backtest_dir: Path,
     return out
 
 
+_STRING_FIELDS = (
+    "strategy", "group", "status", "decision_status", "ledger_period_status",
+    "max_rc_asset", "market_state", "market_state_label", "strategic_status",
+    "tactical_status", "fallback_action", "fallback_reason", "mode",
+    "data_source", "as_of_date", "signal_date", "trade_date", "date",
+)
+
+
 def _read_unified_csv(path: Path, fields: tuple[str, ...], strategy_field: str,
                       date_field: str) -> dict[str, list[dict]]:
     grouped: dict[str, list[dict]] = {}
@@ -95,13 +148,16 @@ def _read_unified_csv(path: Path, fields: tuple[str, ...], strategy_field: str,
         for raw in reader:
             row: dict = {}
             for field in fields:
-                if field in ("strategy", "group", "status", "max_rc_asset",
-                              "market_state", "market_state_label", "mode",
-                              "data_source", "signal_date", "trade_date", "date"):
+                if field in _STRING_FIELDS:
                     row[field] = raw.get(field, "")
                 else:
                     row[field] = _num(raw.get(field))
             strategy = row[strategy_field]
+            group = row.get("group", "")
+            if not strategy and group in C.GROUP_STRATEGY:
+                # 旧接口兼容：只有 A/B/C/D 时按统一映射补 strategy。
+                strategy = C.GROUP_STRATEGY[group]
+                row["strategy"] = strategy
             grouped.setdefault(strategy, []).append(row)
     for rows in grouped.values():
         rows.sort(key=lambda r: str(r[date_field]))
@@ -114,7 +170,7 @@ def read_daily_portfolio(path: Path) -> dict[str, list[dict]]:
 
 
 def read_rebalance_risk(path: Path) -> dict[str, list[dict]]:
-    """读 5 号统一调仓风险表，按 strategy 分组。"""
+    """读 5 号统一调仓风险表，按 strategy 分组；旧 A-D 表按 group 映射补全。"""
     return _read_unified_csv(Path(path), C.REBALANCE_RISK_FIELDS, "strategy", "trade_date")
 
 
@@ -154,23 +210,38 @@ def mock_model_rows(base_rows: list[dict], strategy: str, seed: int,
     ret = base_ret + alpha / C.TRADING_DAYS + eps
 
     nav = 1.0
+    previous_ending = None
     out: list[dict] = []
     for t, row in enumerate(rows):
-        beginning = nav
         gross = float(ret[t])
-        pre_trade = beginning * (1.0 + gross)
         turnover = 0.03 if t > 0 and row["date"][:7] != rows[t - 1]["date"][:7] else 0.0
-        cost = 2.0 * C.COST_RATE * pre_trade * turnover
-        ending = pre_trade - cost
+        if t == 0:
+            # 与正式账本一致：首个评价日以成交前净值为锚点 1.0，首日评价收益
+            # 不包含成交前的隔夜毛收益。
+            beginning = 1.0
+            pre_trade = beginning * (1.0 + gross)
+            cost = 0.0
+            ending = pre_trade
+            evaluation = ending / pre_trade - 1.0
+            nav = 1.0 + evaluation
+        else:
+            beginning = previous_ending
+            pre_trade = beginning * (1.0 + gross)
+            cost = 2.0 * C.COST_RATE * pre_trade * turnover
+            ending = pre_trade - cost
+            evaluation = ending / beginning - 1.0
+            nav *= 1.0 + evaluation
         net = ending / beginning - 1.0
         new = dict(row)
         new.update({
             "strategy": strategy, "group": C.STRATEGIES[strategy]["group"],
             "beginning_nav": beginning, "pre_trade_nav": pre_trade, "ending_nav": ending,
-            "gross_return": gross, "net_return": net,
+            "nav": nav, "gross_return": gross, "net_return": net,
+            "daily_return": net, "evaluation_return": evaluation,
             "cost_amount": cost, "cost_rate": C.COST_RATE if turnover > 0 else 0.0,
-            "turnover": turnover,
+            "turnover": turnover, "is_rebalance": turnover > 0.0,
             "market_state": "", "market_state_label": "",
+            "mode": C.MODE_MOCK, "data_source": C.DATA_SOURCE_MOCK,
         })
         for code in C.ASSET_CODES:
             new[f"rc_{code}"] = None
@@ -178,7 +249,7 @@ def mock_model_rows(base_rows: list[dict], strategy: str, seed: int,
         for field in C._CONCENTRATION_FIELDS:
             new[field] = None
         out.append(new)
-        nav = ending
+        previous_ending = ending
     return out
 
 
@@ -198,6 +269,9 @@ def _attach_label(rows: list[dict], labels: dict[str, dict], signals: list[str],
                 break
         if current and current in labels:
             row["market_state_label"] = labels[current]["market_state_label"]
+        if current:
+            # 逐日表 signal_date 表示当日生效的最近信号日；调仓表本就按信号日。
+            row["signal_date"] = current
 
 
 def attach_labels(rows: list[dict], labels: dict[str, dict], signals: list[str]) -> None:
