@@ -37,10 +37,11 @@ from .config import (
 from .reporting import (
     atomic_write_json,
     sha256_file,
-    write_daily_records,
+    write_daily_portfolio,
     write_group_outputs,
     write_holdings,
     write_metrics_comparison,
+    write_rebalance_risk,
     write_run_log,
 )
 
@@ -97,6 +98,8 @@ def _provider_label(mode, decision_provider) -> str:
 def _resolved_snapshot(resolved) -> dict:
     keys = (
         "signals", "signal_count", "requested_start_date", "requested_end_date",
+        "requested_first_signal_date", "requested_last_signal_date",
+        "expected_signal_count",
         "effective_start_date", "effective_end_date", "first_signal_date",
         "last_signal_date", "first_trade_date", "last_trade_date",
         "data_start_date", "data_end_date", "trading_days",
@@ -463,7 +466,8 @@ def run_batch(
             )
         write_metrics_comparison(list(metrics.values()), run_dir)
     if config["output"]["save_daily"]:
-        write_daily_records(ledgers, run_dir, formal_start, effective_end)
+        write_daily_portfolio(ledgers, records, run_dir, formal_start, effective_end)
+        write_rebalance_risk(records, run_dir)
     write_holdings(ledgers, run_dir)
 
     warnings = [

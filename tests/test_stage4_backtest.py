@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -83,18 +84,19 @@ def test_first_cycle_initial_state_is_identical_across_groups(main_run):
         assert record["trade_date"] > record["signal_date"]
 
 
-def test_daily_records_cover_required_fields_and_metrics(main_run):
+def test_daily_portfolio_covers_required_fields_and_metrics(main_run):
     run_dir, summary, _ = main_run
-    with open(run_dir / "daily_records.csv", encoding="utf-8-sig") as stream:
+    with open(run_dir / "daily_portfolio.csv", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         rows = list(reader)
         fields = set(reader.fieldnames or [])
     required = {
         "date", "group", "beginning_nav", "pre_trade_nav", "ending_nav", "nav",
         "gross_return", "net_return", "cost_amount", "cost_rate", "turnover",
-        "signal_date", "fallback_status",
+        "signal_date", "fallback_status", "market_state", "market_state_label",
     } | {f"w_{code}" for code in ASSET_CODES} | {f"budget_{code}" for code in ASSET_CODES}
     assert required <= fields
+    assert not (run_dir / "daily_records.csv").exists()
     counts = Counter(row["group"] for row in rows)
     assert set(counts) == set("ABCD")
     assert len(set(counts.values())) == 1
@@ -102,12 +104,71 @@ def test_daily_records_cover_required_fields_and_metrics(main_run):
         assert float(row["ending_nav"]) > 0
         assert abs(sum(float(row[f"w_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
         assert abs(sum(float(row[f"budget_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+        assert row["market_state_label"] == ""
+        if row["signal_date"]:
+            assert row["market_state"] in {"normal", "risk_elevated", "stress", "uncertain"}
 
     for group in "ABCD":
         metrics = json.loads((run_dir / f"metrics_{group}.json").read_text(encoding="utf-8"))
         last = [row for row in rows if row["group"] == group][-1]
         assert metrics["backtest_end"] == summary["effective_end_date"]
         assert abs(metrics["end_nav"] - float(last["nav"])) < 1e-9
+
+
+def test_rebalance_risk_is_one_row_per_cycle_and_group(main_run):
+    run_dir, _, _ = main_run
+    with open(run_dir / "rebalance_risk.csv", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        rows = list(reader)
+        fields = set(reader.fieldnames or [])
+    required = {
+        "trade_date", "signal_date", "group", "cycle_index", "market_state",
+        "market_state_label", "decision_status", "confidence",
+        "ledger_period_status", "fallback_used", "fallback_action",
+        "cost_amount", "cost_rate", "turnover", "covariance_shrinkage",
+        "no_lookahead", "portfolio_return_d20", "portfolio_return_d60",
+        "portfolio_volatility_d20", "portfolio_volatility_d60",
+        "current_drawdown", "max_drawdown", "cvar_95",
+    } | {f"target_{code}" for code in ASSET_CODES} \
+      | {f"w_{code}" for code in ASSET_CODES} \
+      | {f"budget_{code}" for code in ASSET_CODES} \
+      | {f"risk_contribution_{code}" for code in ASSET_CODES} \
+      | {f"budget_deviation_{code}" for code in ASSET_CODES}
+    assert required <= fields
+    assert len(rows) == 12
+    assert {(row["cycle_index"], row["group"]) for row in rows} == {
+        (str(cycle), group) for cycle in range(1, 4) for group in "ABCD"
+    }
+    for row in rows:
+        assert row["market_state_label"] == ""
+        assert row["market_state"] in {"normal", "risk_elevated", "stress", "uncertain"}
+        assert abs(sum(float(row[f"target_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+        assert abs(sum(float(row[f"w_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+        assert abs(sum(float(row[f"budget_{code}"]) for code in ASSET_CODES) - 1) < 1e-6
+
+
+def _keys(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _keys(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _keys(item)
+
+
+def test_objective_market_state_label_never_enters_model_input(main_run):
+    run_dir, _, _ = main_run
+    records = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((run_dir / "cycles").glob("*.json"))
+    ]
+    assert len(records) == 12
+    for record in records:
+        assert "market_state_label" not in set(_keys(record["model_input"]))
+        assert "market_state_label" not in json.dumps(record["model_input"])
+        # market_state is the model's own output, not an input field.
+        assert "market_state" not in set(_keys(record["model_input"]))
 
 
 def test_holdings_file_matches_member4_reader(main_run):
@@ -270,6 +331,61 @@ def test_signal_range_validation():
         resolve_signal_dates(no_execution)
 
 
+def test_formal_config_range_and_signal_count():
+    repo = Path(__file__).resolve().parents[1]
+    config = load_config(repo / "config" / "stage4_backtest.json")
+    backtest = config["backtest"]
+    assert backtest["start_date"] == "2015-09-01"
+    assert backtest["end_date"] == "2026-11-20"
+    assert backtest["first_signal_date"] == "2015-08-31"
+    assert backtest["last_signal_date"] == "2026-10-30"
+    assert backtest["expected_signal_count"] == 135
+    assert backtest["weight_bounds"] is None
+
+    resolved = resolve_signal_dates(config)
+    assert resolved["signal_count"] == 135
+    assert resolved["first_signal_date"] == "2015-08-31"
+    assert resolved["last_signal_date"] == "2026-10-30"
+    assert resolved["first_trade_date"] == "2015-09-01"
+    assert resolved["last_trade_date"] <= "2026-11-20"
+    assert resolved["effective_start_date"] == "2015-09-01"
+    assert resolved["effective_end_date"] == "2026-11-20"
+
+
+def test_formal_initial_conditions_are_confirmed_equal_weight():
+    repo = Path(__file__).resolve().parents[1]
+    config = load_config(repo / "config" / "stage4_backtest.json")
+    initial = config["initial_conditions"]
+    assert initial["confirmed"] is True
+    assert initial["initial_nav"] == 1_000_000.0
+    for code in ASSET_CODES:
+        assert initial["initial_weights"][code] == pytest.approx(1.0 / 3.0)
+        assert initial["initial_risk_budget"][code] == pytest.approx(1.0 / 3.0)
+    assert abs(sum(initial["initial_weights"].values()) - 1) < 1e-12
+    assert abs(sum(initial["initial_risk_budget"].values()) - 1) < 1e-12
+
+    # The same block remains a switchable entry for future sensitivity runs.
+    switched = load_config(
+        repo / "config" / "stage4_backtest.json",
+        {"initial_conditions": {
+            "initial_weights": {"510300": 0.5, "511010": 0.25, "518880": 0.25},
+            "initial_risk_budget": {"510300": 0.5, "511010": 0.25, "518880": 0.25},
+        }},
+    )
+    assert switched["initial_conditions"]["initial_nav"] == 1_000_000.0
+    assert switched["initial_conditions"]["initial_weights"]["510300"] == 0.5
+
+
+def test_robustness_weight_bounds_live_in_separate_preset():
+    repo = Path(__file__).resolve().parents[1]
+    main = load_config(repo / "config" / "stage4_backtest.json")
+    preset = load_config(repo / "config" / "stage4_robustness_5_60.json")
+    assert main["backtest"]["weight_bounds"] is None
+    assert preset["backtest"]["weight_bounds"] == [0.05, 0.6]
+    assert preset["backtest"]["first_signal_date"] == "2015-08-31"
+    assert resolve_signal_dates(preset)["signal_count"] == 135
+
+
 def test_offline_fallback_is_recorded_and_run_completes(tmp_path):
     failed_signal = "2026-07-31"
 
@@ -292,5 +408,6 @@ def test_offline_fallback_is_recorded_and_run_completes(tmp_path):
         assert record["ledger_period_status"] == "hold_previous"
         assert record["trade"]["cost_amount"] == 0
         assert record["state_after"]["effective_budget"] == record["state_before"]["effective_budget"]
-    assert (tmp_path / "fallback" / "daily_records.csv").exists()
+    assert (tmp_path / "fallback" / "daily_portfolio.csv").exists()
+    assert (tmp_path / "fallback" / "rebalance_risk.csv").exists()
     assert (tmp_path / "fallback" / "summary.json").exists()

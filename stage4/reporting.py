@@ -6,8 +6,12 @@ Per-group files mirror ``baseline_strategies.backtest``:
     trades_<group>.csv, metrics_<group>.json
 
 ``holdings.csv`` uses the exact column order expected by
-``risk_metrics.risk_feedback.read_holdings``.  ``daily_records.csv`` is a
-convenience superset with one row per trading day and group.
+``risk_metrics.risk_feedback.read_holdings``.  ``daily_portfolio.csv`` is a
+per-trading-day portfolio table and ``rebalance_risk.csv`` is the matching
+per-rebalance risk table.  ``market_state`` is the model's own eight-field
+judgement; ``market_state_label`` is reserved for member 3's objective
+classification (rules not delivered yet, so it is written as an empty
+placeholder and is never part of the model input).
 """
 
 from __future__ import annotations
@@ -157,19 +161,34 @@ def write_metrics_comparison(metrics_list, out_dir: Path) -> None:
     _write_csv(Path(out_dir) / "metrics_comparison.csv", rows, digits=6)
 
 
-def write_daily_records(ledgers, out_dir: Path, formal_start,
-                        effective_end) -> None:
-    """One row per (date, group) covering the formal backtest period."""
+def _market_states(records) -> dict:
+    """Map ``group -> trade_date -> model market_state`` for valid decisions."""
 
+    states = {}
+    for record in records:
+        decision = record.get("decision") or {}
+        state = decision.get("market_state")
+        if isinstance(state, str) and state:
+            states.setdefault(record["group"], {})[record["trade_date"]] = state
+    return states
+
+
+def write_daily_portfolio(ledgers, records, out_dir: Path, formal_start,
+                          effective_end) -> None:
+    """One portfolio row per (date, group) covering the formal NAV period."""
+
+    states = _market_states(records)
     rows = []
     for group, ledger in ledgers.items():
         base_row = next(row for row in ledger.rows if row["date"] >= formal_start)
         base_nav = base_row["pre_trade_nav"]
         if base_nav <= 0:
             raise ValueError(f"{group} formal start pre-trade NAV must be positive")
+        current_state = ""
         for row in ledger.rows:
             if row["date"] < formal_start or row["date"] > effective_end:
                 continue
+            current_state = states.get(group, {}).get(row["date"], current_state)
             item = {
                 "date": row["date"],
                 "group": group,
@@ -189,9 +208,81 @@ def write_daily_records(ledgers, out_dir: Path, formal_start,
                 item[f"budget_{code}"] = row["effective_budget"][code]
             item["signal_date"] = row.get("signal_date")
             item["fallback_status"] = row.get("fallback_status")
+            item["market_state"] = current_state
+            item["market_state_label"] = ""
             rows.append(item)
     rows.sort(key=lambda item: (item["date"], item["group"]))
-    _write_csv(Path(out_dir) / "daily_records.csv", rows, digits=10)
+    _write_csv(Path(out_dir) / "daily_portfolio.csv", rows, digits=10)
+
+
+def _flatten(prefix, value, target) -> None:
+    """Flatten nested feedback dicts while keeping the original key path."""
+
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _flatten(f"{prefix}_{key}" if prefix else key, item, target)
+    else:
+        target[prefix] = value
+
+
+def write_rebalance_risk(records, out_dir: Path) -> None:
+    """One risk row per (cycle, group) rebalance, using existing field names."""
+
+    base_rows = []
+    feedback_rows = []
+    ordered_records = sorted(
+        records, key=lambda item: (item["cycle_index"], item["group"])
+    )
+    for record in ordered_records:
+        decision = record.get("decision") or {}
+        trade = record.get("trade") or {}
+        state_after = record.get("state_after") or {}
+        item = {
+            "trade_date": record["trade_date"],
+            "signal_date": record["signal_date"],
+            "group": record["group"],
+            "cycle_index": record["cycle_index"],
+            "market_state": decision.get("market_state", ""),
+            "market_state_label": "",
+            "decision_status": decision.get("decision_status", ""),
+            "confidence": decision.get("confidence", ""),
+            "ledger_period_status": record.get("ledger_period_status"),
+            "fallback_used": record.get("fallback_used"),
+            "fallback_action": record.get("fallback_action"),
+            "fallback_reason": record.get("fallback_reason"),
+        }
+        for code in ASSET_CODES:
+            item[f"target_{code}"] = record["target_weights"][code]
+        for code in ASSET_CODES:
+            item[f"w_{code}"] = state_after["holdings"][code]
+        for code in ASSET_CODES:
+            item[f"budget_{code}"] = state_after["effective_budget"][code]
+        item["cost_amount"] = trade.get("cost_amount")
+        item["cost_rate"] = trade.get("cost_rate")
+        item["turnover"] = trade.get("turnover")
+        feedback = {}
+        _flatten("", record.get("feedback") or {}, feedback)
+        base_rows.append(item)
+        feedback_rows.append(feedback)
+    # Group A has no feedback and D has the widest schema, so feedback columns
+    # are the ordered union across rows and always follow the base block.
+    feedback_fields = []
+    seen = set()
+    for feedback in feedback_rows:
+        for key in feedback:
+            if key not in seen:
+                seen.add(key)
+                feedback_fields.append(key)
+    extras = {"covariance_shrinkage": None, "no_lookahead": None}
+    fields = list(base_rows[0]) + feedback_fields + list(extras)
+    rows = []
+    for base, feedback, record in zip(base_rows, feedback_rows, ordered_records):
+        row = {key: base.get(key) for key in fields}
+        row.update({key: feedback.get(key) for key in feedback_fields})
+        row["covariance_shrinkage"] = record.get("covariance_shrinkage")
+        row["no_lookahead"] = record.get("no_lookahead")
+        rows.append(row)
+    _write_csv(Path(out_dir) / "rebalance_risk.csv", rows, digits=10)
 
 
 def write_holdings(ledgers, out_dir: Path) -> None:

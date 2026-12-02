@@ -1,16 +1,22 @@
 {
   "version": "stage4-v1",
-  "_note": "All values are configurable. start_date/end_date will be finalised by member 2; weight_bounds by member 4. null means 'use the available frozen-data range' for dates and 'main experiment 0<=w<=1' for bounds.",
+  "_note": "Formal main experiment (offline, initial conditions confirmed by the owner). NAV evaluation 2015-09-01..2026-11-20; monthly signals 2015-08-31..2026-10-30 (135 rebalances). No per-asset weight bounds in the main experiment (0<=w<=1, budget sums to 1); the 5%/60% bounds live only in config/stage4_robustness_5_60.json.",
   "mode": "offline",
   "allow_live_api": false,
   "backtest": {
-    "start_date": null,
-    "end_date": null,
+    "start_date": "2015-09-01",
+    "end_date": "2026-11-20",
+    "first_signal_date": "2015-08-31",
+    "last_signal_date": "2026-10-30",
+    "expected_signal_count": 135,
     "min_signal_history_observations": 500,
     "weight_bounds": null,
     "solver_max_iter": 200
   },
   "initial_conditions": {
+    "confirmed": true,
+    "confirmed_note": "负责人已确认：初始净值 1,000,000；A–D 四组初始资金权重与初始有效风险预算均为等权 1/3；预热期不交易，四组组合历史严格一致（运行后见 summary.json 的 initial_conditions_identical 与 warmup_history_sha256）。",
+    "sensitivity_note": "敏感性分析时复制本配置文件，只修改本块（initial_nav/initial_weights/initial_risk_budget），用 --config 传入；正式主实验保持本文件不变。",
     "initial_nav": 1000000.0,
     "initial_weights": {
       "510300": 0.3333333333333333,

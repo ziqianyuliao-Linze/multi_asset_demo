@@ -29,6 +29,12 @@ def main(argv=None):
     )
     parser.add_argument("--start", default=None, help="backtest start date YYYY-MM-DD")
     parser.add_argument("--end", default=None, help="backtest end date YYYY-MM-DD")
+    parser.add_argument(
+        "--first-signal", default=None, help="first month-end signal date YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--last-signal", default=None, help="last month-end signal date YYYY-MM-DD"
+    )
     parser.add_argument("--matrix", default=None, help="frozen return matrix path")
     parser.add_argument("--out", default=None, help="output root directory")
     parser.add_argument("--run-id", default=None, help="explicit run directory name")
@@ -63,6 +69,10 @@ def main(argv=None):
         backtest["start_date"] = args.start
     if args.end is not None:
         backtest["end_date"] = args.end
+    if args.first_signal is not None:
+        backtest["first_signal_date"] = args.first_signal
+    if args.last_signal is not None:
+        backtest["last_signal_date"] = args.last_signal
     if args.min_signal_history is not None:
         backtest["min_signal_history_observations"] = args.min_signal_history
     if args.solver_max_iter is not None:

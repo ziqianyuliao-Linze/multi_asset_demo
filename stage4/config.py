@@ -32,11 +32,17 @@ DEFAULT_CONFIG = {
     "mode": "offline",
     "allow_live_api": False,
     "backtest": {
-        # 由 2 号最终确定；null 表示使用冻结矩阵的可用范围。
+        # 净值评价区间；null 表示使用冻结矩阵的可用范围。
         "start_date": None,
         "end_date": None,
+        # 可选：显式限定信号日。首/末信号日可以早于或等于净值评价起点。
+        "first_signal_date": None,
+        "last_signal_date": None,
+        # 可选：正式区间预期的月度调仓次数，用于运行前校验。
+        "expected_signal_count": None,
         "min_signal_history_observations": 500,
-        # 由 4 号最终确定；null 表示沿用主实验 0 <= w <= 1。
+        # 主实验为 null（仅 0 <= w <= 1、预算和 1）；
+        # [0.05, 0.60] 等上下限只放在独立的稳健性预设文件中。
         "weight_bounds": None,
         "solver_max_iter": 200,
     },
@@ -120,12 +126,34 @@ def validate_config(config):
     backtest = config.setdefault("backtest", {})
     backtest["start_date"] = _require_date(backtest.get("start_date"), "backtest.start_date")
     backtest["end_date"] = _require_date(backtest.get("end_date"), "backtest.end_date")
+    backtest["first_signal_date"] = _require_date(
+        backtest.get("first_signal_date"), "backtest.first_signal_date"
+    )
+    backtest["last_signal_date"] = _require_date(
+        backtest.get("last_signal_date"), "backtest.last_signal_date"
+    )
     if (
         backtest["start_date"] is not None
         and backtest["end_date"] is not None
         and backtest["start_date"] > backtest["end_date"]
     ):
         raise ValueError("backtest.start_date must not be later than backtest.end_date")
+    if (
+        backtest["first_signal_date"] is not None
+        and backtest["last_signal_date"] is not None
+        and backtest["first_signal_date"] > backtest["last_signal_date"]
+    ):
+        raise ValueError(
+            "backtest.first_signal_date must not be later than backtest.last_signal_date"
+        )
+
+    expected_count = backtest.get("expected_signal_count")
+    if expected_count is not None and (
+        isinstance(expected_count, bool)
+        or not isinstance(expected_count, int)
+        or expected_count < 1
+    ):
+        raise ValueError("backtest.expected_signal_count must be null or a positive integer")
 
     min_history = backtest.get("min_signal_history_observations")
     if isinstance(min_history, bool) or not isinstance(min_history, int) or min_history < 1:
@@ -223,6 +251,9 @@ def resolve_signal_dates(config, matrix_path=None):
     index = {day: i for i, day in enumerate(dates)}
     start = config["backtest"]["start_date"]
     end = config["backtest"]["end_date"]
+    first_signal = config["backtest"].get("first_signal_date")
+    last_signal = config["backtest"].get("last_signal_date")
+    expected_count = config["backtest"].get("expected_signal_count")
     min_history = config["backtest"]["min_signal_history_observations"]
 
     if start is None:
@@ -236,11 +267,16 @@ def resolve_signal_dates(config, matrix_path=None):
         raise ValueError(f"backtest.end_date {end!r} is before the first data date")
     effective_end = candidates_end[-1]
 
+    # Signal bounds are independent of the NAV evaluation range: the formal run
+    # evaluates NAV from 2015-09-01 but its first signal is 2015-08-31.
+    signal_low = first_signal if first_signal is not None else start
+    signal_high = last_signal if last_signal is not None else end
     signals = [
         day for day in all_signals
-        if (start is None or day >= start) and (end is None or day <= end)
+        if (signal_low is None or day >= signal_low)
+        and (signal_high is None or day <= signal_high)
     ]
-    if start is None:
+    if first_signal is None and start is None:
         # null means "available data range": silently start from the first
         # signal that has enough risk history instead of failing.
         signals = [day for day in signals if index[day] >= min_history]
@@ -254,10 +290,11 @@ def resolve_signal_dates(config, matrix_path=None):
         raise ValueError(
             "backtest range contains no completed month-end signal with an "
             f"execution inside the range: start={start!r} end={end!r} "
+            f"signals={signal_low!r}..{signal_high!r} "
             f"data={dates[0]}..{dates[-1]}"
         )
 
-    too_short = [] if start is None else [day for day in signals if index[day] < min_history]
+    too_short = [day for day in signals if index[day] < min_history]
     if too_short:
         earliest = next(
             (day for day in all_signals if index[day] >= min_history), None
@@ -267,6 +304,13 @@ def resolve_signal_dates(config, matrix_path=None):
             f"{too_short[0]} needs {min_history} prior observations; "
             f"earliest supported month-end signal is {earliest}"
         )
+    if expected_count is not None and len(signals) != expected_count:
+        raise ValueError(
+            f"backtest.expected_signal_count is {expected_count}, but the range "
+            f"resolves to {len(signals)} signals "
+            f"({signals[0]}..{signals[-1]}); check first/last signal dates and "
+            "the frozen trading calendar"
+        )
     first_trade = dates[index[signals[0]] + 1]
     last_trade = dates[index[signals[-1]] + 1]
 
@@ -275,6 +319,9 @@ def resolve_signal_dates(config, matrix_path=None):
         "signal_count": len(signals),
         "requested_start_date": start,
         "requested_end_date": end,
+        "requested_first_signal_date": first_signal,
+        "requested_last_signal_date": last_signal,
+        "expected_signal_count": expected_count,
         "effective_start_date": effective_start,
         "effective_end_date": effective_end,
         "first_signal_date": signals[0],
@@ -298,6 +345,9 @@ def canonical_config(config):
         "backtest": {
             "start_date": config["backtest"]["start_date"],
             "end_date": config["backtest"]["end_date"],
+            "first_signal_date": config["backtest"].get("first_signal_date"),
+            "last_signal_date": config["backtest"].get("last_signal_date"),
+            "expected_signal_count": config["backtest"].get("expected_signal_count"),
             "min_signal_history_observations": config["backtest"][
                 "min_signal_history_observations"
             ],
