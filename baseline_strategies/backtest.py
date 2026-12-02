@@ -226,15 +226,16 @@ def _write_csv(path: Path, rows: list[dict], digits=10):
                              for k, v in row.items()})
 
 
-def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_meta) -> dict:
+def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_meta,
+                    start=lg.FORMAL_START) -> dict:
     """落盘一个策略的全部记录，返回指标字典。"""
     out_dir.mkdir(parents=True, exist_ok=True)
-    nav_rows = normalized_nav(led)
+    nav_rows = normalized_nav(led, start=start)
     _write_csv(out_dir / f"nav_{strategy}.csv", nav_rows, digits=10)
 
     weight_rows = [{"date": r["date"], "nav": r["ending_nav"],
                     **{c: r["actual_weights"][c] for c in po.ASSET_POOL}}
-                   for r in led.rows if r["date"] >= lg.FORMAL_START]
+                   for r in led.rows if r["date"] >= start]
     _write_csv(out_dir / f"weights_{strategy}.csv", weight_rows, digits=10)
 
     _write_csv(out_dir / f"trades_{strategy}.csv", trade_records(led, decisions), digits=6)
@@ -243,7 +244,7 @@ def export_strategy(led, strategy, decisions, diagnostics, out_dir: Path, data_m
         for record in led.to_rows(group=strategy):
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    metrics = strategy_metrics(led, strategy, diagnostics, data_meta)
+    metrics = strategy_metrics(led, strategy, diagnostics, data_meta, start=start)
     with open(out_dir / f"metrics_{strategy}.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, ensure_ascii=False, indent=2, allow_nan=False)
     return metrics
@@ -327,7 +328,8 @@ def run_all(strategies=STRATEGIES, out_dir=DEFAULT_OUT, path=None,
     for strategy in strategies:
         t0 = time.perf_counter()
         led, decisions, diagnostics = run_one(strategy, dates, returns, path=path, start=start)
-        metrics = export_strategy(led, strategy, decisions, diagnostics, out, data_meta)
+        metrics = export_strategy(led, strategy, decisions, diagnostics, out, data_meta,
+                                  start=start)
         results[strategy] = metrics
         elapsed = round(time.perf_counter() - t0, 2)
         log["strategies"][strategy] = {
