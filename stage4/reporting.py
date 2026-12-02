@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 from backtest_engine.ledger import COST_RATE, RISK_FREE_ANNUAL, summarize_formal
-from baseline_strategies.backtest import normalized_nav, trade_records
+from baseline_strategies.backtest import normalized_nav
 from interfaces.data_schema import ASSET_CODES
 from risk_metrics.risk_feedback import HOLDING_COLUMNS
 
@@ -75,6 +75,47 @@ def _decisions_from_records(records) -> dict:
     for record in records:
         decisions[record["signal_date"]] = {"weights": record["target_weights"]}
     return decisions
+
+
+def _trade_records(ledger, records) -> list[dict]:
+    """Stage-4 rebalance rows: target weights, amounts, cost, turnover.
+
+    ``baseline_strategies.backtest.trade_records`` now requires baseline
+    ``diagnostics`` and a strategy key that is mapped through
+    ``STRATEGY_GROUPS``; stage-4 groups A-D have no such baseline strategy
+    identity, and its per-rebalance risk fields already live in
+    ``rebalance_risk.csv``.  Keep the stage-4 trade table on the original
+    accounting formula instead of inventing diagnostics/strategy values.
+    """
+
+    decisions = _decisions_from_records(records)
+    by_date = {row["date"]: row for row in ledger.rows}
+    out = []
+    for period in ledger.periods:
+        row = by_date.get(period["trade_date"])
+        if row is None or period["status"] != "applied":
+            continue
+        target = decisions[period["signal_date"]]["weights"]
+        pre_trade, fee = row["pre_trade_nav"], row["cost_amount"]
+        after = pre_trade - fee
+        amounts = {
+            code: target[code] * after
+            - row["actual_weights"][code] * row["beginning_nav"]
+            * (1.0 + row["asset_returns"][code])
+            for code in ASSET_CODES
+        }
+        out.append({
+            "trade_date": period["trade_date"],
+            "signal_date": period["signal_date"],
+            "status": period["status"],
+            **{f"target_{code}": target[code] for code in ASSET_CODES},
+            **{f"amount_{code}": amounts[code] for code in ASSET_CODES},
+            "pre_trade_nav": pre_trade,
+            "cost_amount": fee,
+            "turnover": row["turnover"],
+            "cost_rate": row["cost_rate"],
+        })
+    return out
 
 
 def _group_metrics(ledger, group, records, meta, formal_start, effective_end) -> dict:
@@ -133,7 +174,7 @@ def write_group_outputs(ledger, group, records, out_dir: Path, formal_start,
     ]
     _write_csv(out_dir / f"weights_{group}.csv", weight_rows, digits=10)
 
-    trades = trade_records(ledger, _decisions_from_records(records))
+    trades = _trade_records(ledger, records)
     _write_csv(out_dir / f"trades_{group}.csv", trades, digits=6)
 
     with open(out_dir / f"ledger_{group}.jsonl", "w", encoding="utf-8") as stream:
