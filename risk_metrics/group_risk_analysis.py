@@ -1,0 +1,172 @@
+"""A—D 组风险分析：风险贡献、集中度、预算偏离与状态表现（4 号）。
+
+输入是 stage3 单日期运行的 group_*.json（可多期），输出 CSV 与图表。
+只读结果，不改任何模块，也不调用 API。
+"""
+
+from __future__ import annotations
+
+import csv
+import glob
+import json
+import math
+import os
+import sys
+from typing import Dict, Iterable, List, Mapping, Sequence
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for extra in ("", "risk_metrics"):
+    path = os.path.join(ROOT, extra)
+    if path and path not in sys.path:
+        sys.path.insert(0, path)
+
+ASSETS = ("510300", "511010", "518880")
+NAMES_CN = {"510300": "股票", "511010": "债券", "518880": "黄金"}
+
+
+def effective_n(values: Sequence[float]) -> float:
+    total = sum(v * v for v in values)
+    return 1.0 / total if total > 0 else float("nan")
+
+
+def analyze_group(record: Mapping) -> Dict[str, float]:
+    """单组单期的风险结构摘要。"""
+    feedback = record.get("feedback") or {}
+    weights = record.get("target_weights") or {}
+    budget = record.get("smoothed_risk_budget") or {}
+    rc = feedback.get("risk_contribution") or {}
+    deviation = feedback.get("budget_deviation") or {}
+    concentration = feedback.get("concentration_state") or {}
+    trade = record.get("trade") or {}
+
+    solver = record.get("solver") or {}
+    solver_rc = solver.get("rc_pct") or []
+    has_rc = bool(rc)
+    has_dev = bool(deviation)
+
+    w_values = [float(weights.get(code, 0.0)) for code in ASSETS]
+    rc_values = [float(rc.get(code, 0.0)) for code in ASSETS]
+    dev_values = [float(deviation.get(code, 0.0)) for code in ASSETS]
+    post_rc = [float(v) for v in solver_rc] if solver_rc else [float("nan")] * 3
+
+    return {
+        "group": record.get("group"),
+        "signal_date": record.get("signal_date"),
+        "trade_date": record.get("trade_date"),
+        "w_stock": w_values[0], "w_bond": w_values[1], "w_gold": w_values[2],
+        "max_weight": max(w_values),
+        "weight_neff": effective_n(w_values),
+        "rc_stock": rc_values[0] if has_rc else float("nan"),
+        "rc_bond": rc_values[1] if has_rc else float("nan"),
+        "rc_gold": rc_values[2] if has_rc else float("nan"),
+        "post_rc_stock": post_rc[0], "post_rc_bond": post_rc[1], "post_rc_gold": post_rc[2],
+        "solver_error": float(solver.get("max_budget_error", float("nan"))),
+        "solver_converged": bool(solver.get("converged", False)),
+        "risk_neff": float(concentration.get("neff", effective_n(rc_values))) if has_rc else float("nan"),
+        "max_rc": max(rc_values) if has_rc else float("nan"),
+        "budget_stock": float(budget.get("510300", 0.0)),
+        "budget_bond": float(budget.get("511010", 0.0)),
+        "budget_gold": float(budget.get("518880", 0.0)),
+        "max_budget_deviation": max(abs(v) for v in dev_values) if has_dev else float("nan"),
+        "portfolio_vol_20d": float((feedback.get("portfolio_volatility") or {}).get("d20", 0.0)),
+        "current_drawdown": float(feedback.get("current_drawdown", 0.0)),
+        "max_drawdown": float(feedback.get("max_drawdown", 0.0)),
+        "cvar_95": float(feedback.get("cvar_95", 0.0)),
+        "trigger_count": sum(1 for v in (feedback.get("trigger_flags") or {}).values() if v),
+        "turnover": float(trade.get("turnover", 0.0)),
+        "cost_amount": float(trade.get("cost_amount", 0.0)),
+        "api_called": bool(record.get("api_called")),
+    }
+
+
+def load_runs(paths: Iterable[str]) -> List[Dict[str, float]]:
+    rows = []
+    for run_dir in paths:
+        for path in sorted(glob.glob(os.path.join(run_dir, "group_*.json"))):
+            rows.append(analyze_group(json.load(open(path, encoding="utf-8"))))
+    return rows
+
+
+def write_csv(rows: Sequence[Mapping], path: str) -> str:
+    fields = list(rows[0]) if rows else ["group"]
+    with open(path, "w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+    return path
+
+
+def draw_risk_chart(rows: Sequence[Mapping], path: str) -> str:
+    """生成 SVG 柱状图：资金权重与风险贡献占比并列，不依赖第三方绘图库。"""
+    W, H = 1100, 620
+    base_y, height = 520, 360
+    left, width = 80, 920
+    slot = width / max(len(rows), 1)
+    colors = {"stock": "#1c52a0", "bond": "#c6581c", "gold": "#b08e28"}
+    names = {"stock": "股票", "bond": "债券", "gold": "黄金"}
+
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+             f'viewBox="0 0 {W} {H}" font-family="Hiragino Sans GB, PingFang SC, sans-serif">',
+             f'<rect width="{W}" height="{H}" fill="white"/>',
+             '<text x="40" y="40" font-size="26" fill="#141414">各组资金权重与风险贡献占比</text>']
+
+    for i, row in enumerate(rows):
+        x0 = left + i * slot
+        for j, key in enumerate(("stock", "bond", "gold")):
+            w = float(row[f"w_{key}"])
+            rc = float(row[f"rc_{key}"])
+            bw = slot * 0.28
+            for value, offset in ((w, 0.0), (rc, bw * 1.2)):
+                x = x0 + slot * 0.12 + offset
+                h = max(2.0, value * height)
+                parts.append(f'<rect x="{x:.1f}" y="{base_y - h:.1f}" width="{bw:.1f}" '
+                             f'height="{h:.1f}" fill="{colors[key]}" stroke="white"/>')
+                parts.append(f'<text x="{x:.1f}" y="{base_y - h - 6:.1f}" font-size="14" '
+                             f'fill="#505050">{value:.0%}</text>')
+        parts.append(f'<text x="{x0 + slot * 0.12:.1f}" y="{base_y + 26}" font-size="18" '
+                     f'fill="#141414">{row["group"]} 组</text>')
+
+    parts.append(f'<line x1="{left}" y1="{base_y}" x2="{left + width}" y2="{base_y}" '
+                 f'stroke="#3c3c3c" stroke-width="2"/>')
+    for i, key in enumerate(("stock", "bond", "gold")):
+        parts.append(f'<rect x="{left + i * 120}" y="60" width="14" height="14" fill="{colors[key]}"/>')
+        parts.append(f'<text x="{left + i * 120 + 20}" y="73" font-size="15" fill="#3c3c3c">{names[key]}</text>')
+    parts.append(f'<text x="{left + 380}" y="73" font-size="15" fill="#787878">'
+                 f'左柱：资金权重　右柱：风险贡献占比</text>')
+    parts.append("</svg>")
+
+    with open(path, "w", encoding="utf-8") as stream:
+        stream.write("\n".join(parts))
+    return path
+
+
+def main(argv=None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="A—D 组风险分析")
+    parser.add_argument("--runs", nargs="+", default=["stage3/examples/single_date_2026-10-30"])
+    parser.add_argument("--out", default="results/stage3_risk")
+    parser.add_argument("--chart", default="results/stage3_risk/group_risk.svg")
+    args = parser.parse_args(argv)
+
+    os.makedirs(args.out, exist_ok=True)
+    rows = load_runs(args.runs)
+    if not rows:
+        raise SystemExit("没有找到 group_*.json")
+    csv_path = write_csv(rows, os.path.join(args.out, "group_risk_summary.csv"))
+    chart_path = draw_risk_chart(rows, args.chart)
+    print(f"共 {len(rows)} 组记录")
+    for row in rows:
+        pretrade = (f"交易前RC {row['rc_stock']:.1%}/{row['rc_bond']:.1%}/{row['rc_gold']:.1%}"
+                    if row["risk_neff"] == row["risk_neff"] else "交易前RC 未提供")
+        solved = (f"求解后RC {row['post_rc_stock']:.1%}/{row['post_rc_bond']:.1%}/{row['post_rc_gold']:.1%}"
+                  f" 误差 {row['solver_error']:.4f}" if row["solver_error"] == row["solver_error"] else "无求解记录")
+        print(f"  {row['group']} 组 权重 {row['w_stock']:.1%}/{row['w_bond']:.1%}/{row['w_gold']:.1%} | "
+              f"{pretrade} | {solved}")
+    print("CSV:", csv_path)
+    print("图:", chart_path)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
