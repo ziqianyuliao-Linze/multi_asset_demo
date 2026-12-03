@@ -33,8 +33,12 @@
 | `objective_label.py` | 3 号独立客观分类 `market_state_label`；规则 `objective-rules-v1`，同一信号日七策略一致，**不进入模型输入** |
 | `loader.py` | 基准账本 / 5 号 CSV 对齐成同一行结构；缺正式模型结果时用标注 synthetic 的模拟曲线打通流水线 |
 | `plotting.py` | 累计净值图、回撤图、核心指标对比柱状图；Mock/Formal 标题显式区分 |
+| `statistical_tests.py` | 第五阶段配对 Sharpe 差异移动区块 Bootstrap、BH FDR 校正与确定性检验口径 |
+| `analysis_prep.py` | 第五阶段离线绩效分析准备：显著性表、分状态表、Bootstrap 置信区间图与状态表现图 |
+| `STAGE5_ANALYSIS_PLAN.md` | 3 号第五阶段绩效分析范围、输入、指标、统计口径、结论框架与交接清单 |
 | `run_performance.py` | 主入口：读基准账本与（可选）5 号 CSV → 校验 → 指标 → 对比表 → 三张图 |
 | `test_performance.py` | 公式、标签、校验、加载与标签回填回归测试 |
+| `tests/test_stage5_performance_prep.py` | 第五阶段统计检验、确定性、离线输出文件与分状态边界测试 |
 
 ## 统一结果表字段
 
@@ -86,8 +90,11 @@ py -3.14 -m performance.run_performance --mode formal --daily-dir results/group_
 # 三种基准按 2015-09-01 统一起点重跑（保留原策略逻辑，统一成本/执行时点/绩效公式）
 py -3.14 -m baseline_strategies.backtest --start 2015-09-01 --out results/baseline
 
+# 第五阶段 3 号离线绩效分析准备（不调用 API，不修改冻结参数）
+py -3.14 scripts/run_stage5_performance_prep.py
+
 # 测试
-py -3.14 -m pytest performance/test_performance.py -q
+py -3.14 -m pytest performance/test_performance.py tests/test_stage5_performance_prep.py -q
 ```
 
 ## 输出（默认 `results/performance/`，按 `.gitignore` 不进版本库）
