@@ -156,6 +156,7 @@ def build_log_record(
             "name": metadata.get("model"),
             "attempt": metadata.get("attempt"),
             "finish_reason": metadata.get("finish_reason"),
+            "response_id": metadata.get("response_id"),
         },
 
         "input_summary": input_summary,
@@ -180,6 +181,21 @@ def build_log_record(
             ),
             "total_tokens": metadata.get(
                 "total_tokens"
+            ),
+            "cache_hit_tokens": metadata.get(
+                "cache_hit_tokens"
+            ),
+            "cache_miss_tokens": metadata.get(
+                "cache_miss_tokens"
+            ),
+            "cost_cny": metadata.get("cost_cny"),
+            "cost_basis": metadata.get("cost_basis"),
+            "cost_uncertain": metadata.get("cost_uncertain"),
+            "pricing_period": metadata.get(
+                "pricing_period"
+            ),
+            "pricing_source": metadata.get(
+                "pricing_source"
             ),
         },
 
