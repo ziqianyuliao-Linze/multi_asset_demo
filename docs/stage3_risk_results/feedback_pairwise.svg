@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="304" font-family="Hiragino Sans GB, PingFang SC, sans-serif">
+<rect width="1000" height="304" fill="white"/>
+<text x="40" y="36" font-size="20" fill="#141414">组间最大风险贡献差异（95% 分块 bootstrap 区间）</text>
+<line x1="500.0" y1="60" x2="500.0" y2="274" stroke="#999" stroke-dasharray="4 4"/>
+<text x="40" y="90" font-size="15" fill="#141414">B-A</text>
+<line x1="498.4" y1="85" x2="502.3" y2="85" stroke="#999999" stroke-width="4"/>
+<text x="510.3" y="90" font-size="13" fill="#999999">+0.0%</text>
+<text x="40" y="136" font-size="15" fill="#141414">C-B</text>
+<line x1="737.8" y1="131" x2="744.4" y2="131" stroke="#1c52a0" stroke-width="4"/>
+<text x="752.4" y="136" font-size="13" fill="#1c52a0">+9.9%</text>
+<text x="40" y="182" font-size="15" fill="#141414">D-C</text>
+<line x1="618.2" y1="177" x2="621.8" y2="177" stroke="#1c52a0" stroke-width="4"/>
+<text x="629.8" y="182" font-size="13" fill="#1c52a0">+4.9%</text>
+<text x="40" y="228" font-size="15" fill="#141414">D-A</text>
+<line x1="856.4" y1="223" x2="866.7" y2="223" stroke="#1c52a0" stroke-width="4"/>
+<text x="874.7" y="228" font-size="13" fill="#1c52a0">+14.9%</text>
+</svg>
