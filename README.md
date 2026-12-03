@@ -16,6 +16,7 @@
 - OpenPyXL
 - Requests
 - Python-dotenv
+- Matplotlib
 
 ## 3. Project Structure
 

@@ -1,0 +1,22 @@
+{
+  "_status": "PENDING_PRE_EXPERIMENT",
+  "_note": "正式实验参数由学姐给出；本文件为待预实验验证的候选值。36 次预实验返回的模型标识与思考模式行为确认前，不得宣称已冻结。",
+  "_freeze_recommendation": "建议冻结：36/36 条预实验 response.model 一致为 deepseek-flash，请求已关闭思考且输出 token 与正文长度吻合；唯一缺口是 reasoning_tokens/reasoning_content 未落盘，建议负责人确认接受后冻结。",
+  "model": "deepseek-flash",
+  "model_version_binding": {
+    "source": "pre_experiment_response.model",
+    "observed": "deepseek-flash",
+    "note": "2026-12-03 预实验 36/36 条 response.model 原值均为 deepseek-flash（3 区间 × 3 期 × 4 组）。"
+  },
+  "base_url": "https://api.deepseek.com",
+  "temperature": 0.1,
+  "max_tokens": 4096,
+  "thinking_mode": "disabled",
+  "thinking_extra_body": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "request_timeout_seconds": 60,
+  "max_retries": 3
+}

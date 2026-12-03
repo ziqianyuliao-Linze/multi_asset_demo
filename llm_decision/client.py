@@ -13,8 +13,14 @@ JSONL log.  API keys are never recorded.
 import json
 import os
 import time
+from pathlib import Path
 
 from openai import APIConnectionError, APIStatusError, OpenAI
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - dotenv is optional at import time
+    load_dotenv = None
 
 from llm_decision.pricing import (
     PRICING_EFFECTIVE_DATE,
@@ -29,14 +35,61 @@ from llm_decision.pricing import (
 )
 
 
-MODEL_NAME = "deepseek-flash"
-BASE_URL = "https://api.deepseek.com"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "llm_params.json"
+ENV_PATH = CONFIG_PATH.parents[1] / ".env"
 
-MAX_RETRIES = 3
-REQUEST_TIMEOUT = 60
-MAX_OUTPUT_TOKENS = 4096
-TEMPERATURE = 0.1
-THINKING = "disabled"
+# .env lives at the repository root; load it here so the Windows deployment
+# checklist works without asking non-technical users to edit code.
+if load_dotenv is not None:
+    load_dotenv(ENV_PATH)
+
+# Candidate formal-experiment parameters.  Values are read from
+# config/llm_params.json; the defaults below keep the frozen contract when the
+# file is absent and are also used by tests.
+DEFAULT_PARAMS = {
+    "model": "deepseek-flash",
+    "base_url": "https://api.deepseek.com",
+    "temperature": 0.1,
+    "max_tokens": 4096,
+    "thinking_mode": "disabled",
+    "thinking_extra_body": {"thinking": {"type": "disabled"}},
+    "request_timeout_seconds": 60,
+    "max_retries": 3,
+}
+
+
+def load_llm_params(path=None):
+    """Load LLM request parameters, falling back to the built-in defaults."""
+
+    params = dict(DEFAULT_PARAMS)
+    source = Path(path) if path is not None else CONFIG_PATH
+    if source.exists():
+        with source.open(encoding="utf-8") as stream:
+            loaded = json.load(stream)
+        if not isinstance(loaded, dict):
+            raise ValueError(f"LLM parameter config must be a JSON object: {source}")
+        params.update(
+            {key: value for key, value in loaded.items() if not key.startswith("_")}
+        )
+    if not isinstance(params.get("model"), str) or not params["model"].strip():
+        raise ValueError("LLM parameter 'model' must be a non-empty string")
+    if isinstance(params.get("max_tokens"), bool) or not isinstance(params.get("max_tokens"), int):
+        raise ValueError("LLM parameter 'max_tokens' must be an integer")
+    if params["max_tokens"] < 1:
+        raise ValueError("LLM parameter 'max_tokens' must be positive")
+    return params
+
+
+PARAMS = load_llm_params()
+
+MODEL_NAME = PARAMS["model"]
+BASE_URL = PARAMS["base_url"]
+
+MAX_RETRIES = PARAMS["max_retries"]
+REQUEST_TIMEOUT = PARAMS["request_timeout_seconds"]
+MAX_OUTPUT_TOKENS = PARAMS["max_tokens"]
+TEMPERATURE = PARAMS["temperature"]
+THINKING = PARAMS.get("thinking_mode", "disabled")
 RESPONSE_FORMAT = {"type": "json_object"}
 
 
@@ -46,7 +99,8 @@ class DeepSeekTruncationError(RuntimeError):
 
 class DeepSeekClient:
 
-    def __init__(self):
+    def __init__(self, params=None):
+        self.params = dict(PARAMS if params is None else params)
         api_key = os.getenv("DEEPSEEK_API_KEY")
         if not api_key:
             raise RuntimeError(
@@ -55,22 +109,68 @@ class DeepSeekClient:
 
         self.client = OpenAI(
             api_key=api_key,
-            base_url=BASE_URL,
-            timeout=REQUEST_TIMEOUT,
+            base_url=self.params["base_url"],
+            timeout=self.params["request_timeout_seconds"],
             max_retries=0,
         )
         self.ledger = BudgetLedger()
 
-    @staticmethod
-    def _request_params() -> dict:
+    def _request_params(self) -> dict:
         return {
-            "model": MODEL_NAME,
-            "temperature": TEMPERATURE,
-            "max_tokens": MAX_OUTPUT_TOKENS,
+            "model": self.params["model"],
+            "temperature": self.params["temperature"],
+            "max_tokens": self.params["max_tokens"],
             "response_format": dict(RESPONSE_FORMAT),
-            "thinking": THINKING,
+            "thinking": self.params.get("thinking_mode", "disabled"),
             "stream": False,
             "tools_enabled": False,
+        }
+
+    def _thinking_extra_body(self):
+        if self.params.get("thinking_mode") != "disabled":
+            return None
+        payload = self.params.get("thinking_extra_body")
+        return dict(payload) if payload else None
+
+    @staticmethod
+    def _reasoning_fields(response) -> dict:
+        """Thinking-mode evidence.
+
+        Both keys are always present.  ``reasoning_tokens`` comes from
+        ``usage.completion_tokens_details``.  ``reasoning_content`` records only
+        whether the response carried non-empty reasoning text: ``"present"``,
+        ``"empty"``, or ``None`` when the API omitted the field.  The text
+        itself is never persisted.
+        """
+
+        if response is None:
+            return {"reasoning_tokens": None, "reasoning_content": None}
+
+        usage = getattr(response, "usage", None)
+        details = (
+            getattr(usage, "completion_tokens_details", None)
+            if usage is not None
+            else None
+        )
+        reasoning_tokens = (
+            getattr(details, "reasoning_tokens", None)
+            if details is not None
+            else None
+        )
+
+        choices = getattr(response, "choices", None) or []
+        message = getattr(choices[0], "message", None) if choices else None
+        content = getattr(message, "reasoning_content", None) if message is not None else None
+        if content is None:
+            reasoning_content = None
+        elif str(content).strip():
+            reasoning_content = "present"
+        else:
+            reasoning_content = "empty"
+
+        return {
+            "reasoning_tokens": reasoning_tokens,
+            "reasoning_content": reasoning_content,
         }
 
     @staticmethod
@@ -127,7 +227,7 @@ class DeepSeekClient:
             "request_id": reservation_id,
             "attempt": attempt,
             "status": status,
-            "model": getattr(response, "model", None) or MODEL_NAME,
+            "model": getattr(response, "model", None) or self.params["model"],
             "request_params": self._request_params(),
             "response_id": getattr(response, "id", None) if response is not None else None,
             "started_at": started_at,
@@ -137,6 +237,7 @@ class DeepSeekClient:
                 getattr(usage, "completion_tokens", None) if usage is not None else None
             ),
             "total_tokens": getattr(usage, "total_tokens", None) if usage is not None else None,
+            **self._reasoning_fields(response),
             "cache_hit_tokens": cache_hit_tokens,
             "cache_miss_tokens": cache_miss_tokens,
             "cache_tokens_known": cache_hit_tokens is not None and cache_miss_tokens is not None,
@@ -183,13 +284,16 @@ class DeepSeekClient:
 
         peak = pricing_period() == "peak"
         prompt_bound = estimate_prompt_token_upper_bound(system_prompt, user_content)
-        reservation = estimate_reservation_cny(prompt_bound, MAX_OUTPUT_TOKENS, peak)
+        reservation = estimate_reservation_cny(
+            prompt_bound, self.params["max_tokens"], peak
+        )
 
         response = None
         attempt = 0
-        for attempt in range(1, MAX_RETRIES + 1):
+        max_retries = self.params["max_retries"]
+        for attempt in range(1, max_retries + 1):
             reservation_id = self.ledger.reserve(
-                reservation, label=f"{MODEL_NAME}:attempt={attempt}"
+                reservation, label=f"{self.params['model']}:attempt={attempt}"
             )
             start_time = time.perf_counter()
             started_at = beijing_now().isoformat()
@@ -198,15 +302,18 @@ class DeepSeekClient:
             failure = None
 
             try:
-                response = self.client.chat.completions.create(
-                    model=MODEL_NAME,
-                    messages=messages,
-                    response_format=dict(RESPONSE_FORMAT),
-                    temperature=TEMPERATURE,
-                    max_tokens=MAX_OUTPUT_TOKENS,
-                    extra_body={"thinking": {"type": THINKING}},
-                    stream=False,
-                )
+                request_kwargs = {
+                    "model": self.params["model"],
+                    "messages": messages,
+                    "response_format": dict(RESPONSE_FORMAT),
+                    "temperature": self.params["temperature"],
+                    "max_tokens": self.params["max_tokens"],
+                    "stream": False,
+                }
+                thinking = self._thinking_extra_body()
+                if thinking is not None:
+                    request_kwargs["extra_body"] = thinking
+                response = self.client.chat.completions.create(**request_kwargs)
             except APIStatusError as exc:
                 status = exc.status_code
                 failure = f"HTTP {status}"
@@ -275,7 +382,7 @@ class DeepSeekClient:
                 raise terminal_error from None
 
             if response is None:
-                if attempt == MAX_RETRIES:
+                if attempt == max_retries:
                     raise RuntimeError(
                         f"DeepSeek API failed after {attempt} attempts ({failure})."
                     )
@@ -319,7 +426,7 @@ class DeepSeekClient:
         if choice.finish_reason == "length":
             raise DeepSeekTruncationError(
                 "DeepSeek output was truncated (finish_reason=length, "
-                f"max_tokens={MAX_OUTPUT_TOKENS}, prompt_tokens={prompt_tokens}, "
+                f"max_tokens={self.params['max_tokens']}, prompt_tokens={prompt_tokens}, "
                 f"completion_tokens={completion_tokens}, attempt={attempt}). "
                 "The output or context limit was reached."
             )
@@ -343,13 +450,14 @@ class DeepSeekClient:
             raise ValueError("DeepSeek response must be a JSON object.")
 
         metadata = {
-            "model": getattr(response, "model", None) or MODEL_NAME,
+            "model": getattr(response, "model", None) or self.params["model"],
             "finish_reason": choice.finish_reason,
             "attempt": attempt,
             "elapsed_seconds": round(elapsed, 4),
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "total_tokens": getattr(usage, "total_tokens", None),
+            **self._reasoning_fields(response),
             "response_id": getattr(response, "id", None),
             "requested_at": started_at,
             "request_params": self._request_params(),
