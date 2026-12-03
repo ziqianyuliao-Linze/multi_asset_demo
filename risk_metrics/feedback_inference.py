@@ -41,7 +41,8 @@ FROZEN = {
     "block_length": 5,          # 以 5 个调仓周期为一块，保留自相关
     "alpha": 0.05,
     "pairs": (("B", "A"), ("C", "B"), ("D", "C"), ("D", "A")),
-    "metrics": ("budget_deviation", "max_rc", "risk_neff"),
+    "metrics": ("budget_deviation", "max_rc", "risk_neff",
+                "cycle_vol", "cycle_cvar", "cycle_mdd", "cycle_return"),
     "layers": ("target", "smoothed", "effective", "actual"),
     "eras": (("2015-09-01", "2018-12-31"), ("2019-01-01", "2022-12-31"),
              ("2023-01-01", "2026-11-20")),
@@ -111,6 +112,7 @@ def build_samples(matrix_path: str, rebalance_path: str) -> List[Dict]:
                 "cycle": int(row.get("cycle_index") or 0),
                 "group": group,
                 "signal_date": signal_date,
+                "trade_date": str(row.get("trade_date") or signal_date)[:10],
                 "state": str(row.get("market_state_label") or ""),
                 "layers": layers,
                 "budget_deviation": float(np.max(np.abs(rc - eff))),
@@ -126,6 +128,68 @@ def build_samples(matrix_path: str, rebalance_path: str) -> List[Dict]:
     return out
 
 
+def load_daily(path: str) -> Dict[str, List[Tuple[str, float]]]:
+    grouped: Dict[str, List[Tuple[str, float]]] = {g: [] for g in GROUPS}
+    with open(path, newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            group = str(row.get("group", "")).strip()
+            ret = _f(row, "net_return", "daily_return", "ret")
+            if group in grouped and ret == ret:
+                grouped[group].append((str(row["date"])[:10], ret))
+    for rows in grouped.values():
+        rows.sort()
+    return grouped
+
+
+def attach_cycle_metrics(samples: Sequence[Dict], daily: Mapping[str, Sequence[Tuple[str, float]]]) -> None:
+    """为每个调仓周期补充该持有期的波动、CVaR、最大回撤与累计收益。"""
+    for group in GROUPS:
+        block = sorted([s for s in samples if s["group"] == group], key=lambda s: s["cycle"])
+        series = list(daily.get(group, []))
+        for i, sample in enumerate(block):
+            start = sample["trade_date"] if "trade_date" in sample else sample["signal_date"]
+            end = block[i + 1]["signal_date"] if i + 1 < len(block) else "9999-12-31"
+            window = [r for d, r in series if start <= d < end]
+            if len(window) < 5:
+                sample.update(cycle_vol=float("nan"), cycle_cvar=float("nan"),
+                              cycle_mdd=float("nan"), cycle_return=float("nan"))
+                continue
+            nav, peak, worst = 1.0, 1.0, 0.0
+            for r in window:
+                nav *= (1 + r)
+                peak = max(peak, nav)
+                worst = min(worst, nav / peak - 1)
+            center = sum(window) / len(window)
+            variance = sum((x - center) ** 2 for x in window) / (len(window) - 1)
+            losses = sorted((-r for r in window), reverse=True)[: max(1, math.ceil(0.05 * len(window)))]
+            sample.update(
+                cycle_vol=math.sqrt(variance * 250),
+                cycle_cvar=sum(losses) / len(losses),
+                cycle_mdd=worst,
+                cycle_return=nav - 1,
+            )
+
+
+def mock_budget_check(samples: Sequence[Mapping]) -> List[Dict]:
+    """核对离线 mock 决策器的预设预算，判断组间差异是否由固定夹具决定。"""
+    try:
+        from stage3.mock_decision import MOCK_BUDGETS
+    except Exception:
+        return []
+    rows = []
+    for group, budget in MOCK_BUDGETS.items():
+        values = [budget[c] for c in CODES]
+        observed = [s for s in samples if s["group"] == group]
+        rows.append({
+            "group": group,
+            "mock_budget": "/".join(f"{v:.2f}" for v in values),
+            "mock_neff": neff(values),
+            "observed_neff_target": (sum(s["layer_neff"]["target"] for s in observed) / len(observed)
+                                     if observed else float("nan")),
+        })
+    return rows
+
+
 def group_means(samples: Sequence[Mapping]) -> List[Dict]:
     rows = []
     for group in GROUPS:
@@ -134,19 +198,21 @@ def group_means(samples: Sequence[Mapping]) -> List[Dict]:
             continue
         row = {"group": group, "cycles": len(block)}
         for key in ("budget_deviation", "smoothing_drift", "max_rc", "risk_neff",
-                    "max_weight", "funding_neff"):
-            row[f"mean_{key}"] = sum(s[key] for s in block) / len(block)
+                    "max_weight", "funding_neff", "cycle_vol", "cycle_cvar",
+                    "cycle_mdd", "cycle_return"):
+            values = [s[key] for s in block if key in s and s[key] == s[key]]
+            row[f"mean_{key}"] = sum(values) / len(values) if values else float("nan")
         for layer in FROZEN["layers"]:
             row[f"neff_{layer}"] = sum(s["layer_neff"][layer] for s in block) / len(block)
         rows.append(row)
     return rows
 
 
-def block_bootstrap_ci(values: Sequence[float], seed: int) -> Tuple[float, float]:
+def block_bootstrap_ci(values: Sequence[float], seed: int) -> Tuple[float, float, float]:
     """按固定块长重抽样，返回均值的 95% 区间。"""
     n = len(values)
     if n < 10:
-        return float("nan"), float("nan")
+        return float("nan"), float("nan"), float("nan")
     rng = random.Random(seed)
     block = FROZEN["block_length"]
     blocks = [values[i: i + block] for i in range(0, n, block)]
@@ -158,7 +224,25 @@ def block_bootstrap_ci(values: Sequence[float], seed: int) -> Tuple[float, float
     means.sort()
     lo = means[int(0.025 * len(means))]
     hi = means[int(0.975 * len(means)) - 1]
-    return lo, hi
+    below = sum(1 for m in means if m <= 0) / len(means)
+    above = sum(1 for m in means if m >= 0) / len(means)
+    p_value = min(1.0, 2 * min(below, above))
+    return lo, hi, p_value
+
+
+def holm(rows: List[Dict]) -> None:
+    """同一指标内的 Holm 多重比较校正（就地写入 p_holm 与 significant_holm）。"""
+    metrics = sorted({r["metric"] for r in rows})
+    for metric in metrics:
+        block = [r for r in rows if r["metric"] == metric and r["p_value"] == r["p_value"]]
+        block.sort(key=lambda r: r["p_value"])
+        m = len(block)
+        running = 0.0
+        for i, row in enumerate(block):
+            adjusted = min(1.0, (m - i) * row["p_value"])
+            running = max(running, adjusted)
+            row["p_holm"] = running
+            row["significant_holm"] = bool(running < FROZEN["alpha"])
 
 
 def pairwise(samples: Sequence[Mapping]) -> List[Dict]:
@@ -174,10 +258,13 @@ def pairwise(samples: Sequence[Mapping]) -> List[Dict]:
                 a, b = by_cycle.get((c, left)), by_cycle.get((c, right))
                 if a is None or b is None:
                     continue
-                diffs.append(a[metric] - b[metric])
+                va, vb = a.get(metric), b.get(metric)
+                if va is None or vb is None or va != va or vb != vb:
+                    continue
+                diffs.append(va - vb)
             if not diffs:
                 continue
-            lo, hi = block_bootstrap_ci(diffs, FROZEN["seed"])
+            lo, hi, p_value = block_bootstrap_ci(diffs, FROZEN["seed"])
             rows.append({
                 "contrast": f"{left}-{right}",
                 "metric": metric,
@@ -185,8 +272,10 @@ def pairwise(samples: Sequence[Mapping]) -> List[Dict]:
                 "mean_diff": sum(diffs) / len(diffs),
                 "ci_low": lo,
                 "ci_high": hi,
+                "p_value": p_value,
                 "excludes_zero": bool(lo > 0 or hi < 0),
             })
+    holm(rows)
     return rows
 
 
@@ -272,7 +361,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     samples = build_samples(args.matrix, os.path.join(args.run_dir, "rebalance_risk.csv"))
+    daily = load_daily(os.path.join(args.run_dir, "daily_portfolio.csv"))
+    attach_cycle_metrics(samples, daily)
     groups = group_means(samples)
+    mock_rows = mock_budget_check(samples)
     pairs = pairwise(samples)
     states = state_breakdown(samples)
     eras = subsample(samples)
@@ -282,20 +374,33 @@ def main(argv=None) -> int:
     for row in groups:
         print(f"  {row['group']} 组  原始 {row['neff_target']:.2f} → 平滑 {row['neff_smoothed']:.2f}"
               f" → 有效 {row['neff_effective']:.2f} → 实际 {row['neff_actual']:.2f}")
+    print("\nMock 决策器预设预算核对：")
+    for r in mock_rows:
+        print(f"  {r['group']} 组 预设 {r['mock_budget']}  预设N_eff {r['mock_neff']:.2f}"
+              f"  实测目标N_eff {r['observed_neff_target']:.2f}")
+
     print("\n组间差异（最大风险贡献，正值表示前者更集中）：")
     for r in pairs:
         if r["metric"] != "max_rc":
             continue
-        flag = "显著" if r["excludes_zero"] else "不显著"
+        flag = "显著" if r.get("significant_holm") else "未检出差异"
         print(f"  {r['contrast']}: {r['mean_diff']:+.2%}  "
-              f"[{r['ci_low']:+.2%}, {r['ci_high']:+.2%}]  {flag}")
+              f"[{r['ci_low']:+.2%}, {r['ci_high']:+.2%}]  p={r['p_value']:.4f}"
+              f" p_holm={r.get('p_holm', float('nan')):.4f}  {flag}")
+    print("  说明：未检出差异不等于作用为零，只表示在当前样本量下无统计证据。")
+
+    print("\n风险总量（周期平均）：")
+    for row in groups:
+        print(f"  {row['group']} 组 波动 {row['mean_cycle_vol']:.2%}  CVaR {row['mean_cycle_cvar']:.2%}"
+              f"  最大回撤 {row['mean_cycle_mdd']:.2%}  周期收益 {row['mean_cycle_return']:.2%}")
 
     print("\n状态分组（最大风险贡献）：")
     for r in states:
         print(f"  {r['state']:<9} {r['group']} 组 {r['mean_max_rc']:.1%} (n={r['cycles']})")
 
     for name, rows in (("feedback_layers.csv", groups), ("feedback_pairwise.csv", pairs),
-                       ("feedback_state.csv", states), ("feedback_subsample.csv", eras)):
+                       ("feedback_state.csv", states), ("feedback_subsample.csv", eras),
+                       ("feedback_mock_check.csv", mock_rows)):
         print("写入", write_csv(rows, os.path.join(args.out, name)))
     print("图:", draw_forest(pairs, os.path.join(args.out, "feedback_pairwise.svg")))
     return 0

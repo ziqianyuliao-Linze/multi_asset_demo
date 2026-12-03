@@ -38,10 +38,12 @@ def write_fake_rebalances(path, dates=("2025-06-30", "2025-07-31"), groups=("A",
 class InferenceTests(unittest.TestCase):
     def test_block_bootstrap_ci_contains_mean(self):
         values = [0.1, 0.12, 0.09, 0.11, 0.10, 0.13, 0.08, 0.12, 0.10, 0.11] * 3
-        lo, hi = fi.block_bootstrap_ci(values, seed=1)
+        lo, hi, p_value = fi.block_bootstrap_ci(values, seed=1)
         mean = sum(values) / len(values)
         self.assertLessEqual(lo, mean)
         self.assertGreaterEqual(hi, mean)
+        self.assertGreaterEqual(p_value, 0.0)
+        self.assertLessEqual(p_value, 1.0)
 
     def test_build_samples_from_fake_rebalances(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -68,6 +70,8 @@ class InferenceTests(unittest.TestCase):
             self.assertEqual({p["contrast"] for p in pairs}, {"B-A", "C-B", "D-C", "D-A"})
             for row in pairs:
                 self.assertLessEqual(row["ci_low"], row["ci_high"])
+                self.assertIn("p_value", row)
+                self.assertIn("p_holm", row)
 
     def test_state_breakdown_uses_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,6 +82,27 @@ class InferenceTests(unittest.TestCase):
             self.assertEqual({r["state"] for r in rows}, {"neutral"})
             self.assertEqual(len(rows), 4)
 
+
+    def test_mock_budget_check_matches_presets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rebalance_risk.csv")
+            write_fake_rebalances(path)
+            samples = fi.build_samples(str(ROOT / "data/unified_returns.xlsx"), path)
+            rows = fi.mock_budget_check(samples)
+            self.assertTrue(rows)
+            presets = {r["group"]: r["mock_neff"] for r in rows}
+            self.assertIn("A", presets)
+            self.assertAlmostEqual(presets["A"], 1 / (0.40 ** 2 + 0.35 ** 2 + 0.25 ** 2), places=6)
+
+    def test_cycle_metrics_attached(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rebalance_risk.csv")
+            write_fake_rebalances(path)
+            samples = fi.build_samples(str(ROOT / "data/unified_returns.xlsx"), path)
+            daily = fi.load_daily(str(ROOT / "stage4/examples/formal_2015_2026/daily_portfolio.csv"))
+            fi.attach_cycle_metrics(samples, daily)
+            self.assertIn("cycle_vol", samples[0])
+            self.assertIn("cycle_cvar", samples[0])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
