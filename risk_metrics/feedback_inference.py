@@ -224,9 +224,11 @@ def block_bootstrap_ci(values: Sequence[float], seed: int) -> Tuple[float, float
     means.sort()
     lo = means[int(0.025 * len(means))]
     hi = means[int(0.975 * len(means)) - 1]
-    below = sum(1 for m in means if m <= 0) / len(means)
-    above = sum(1 for m in means if m >= 0) / len(means)
-    p_value = min(1.0, 2 * min(below, above))
+    n = len(means)
+    below = sum(1 for m in means if m <= 0)
+    above = sum(1 for m in means if m >= 0)
+    # +1 校正：避免 0/5000 这类无法解读的 p 值；分辨率约为 2/(N+1)
+    p_value = min(1.0, 2 * min(below + 1, above + 1) / (n + 1))
     return lo, hi, p_value
 
 
@@ -273,6 +275,9 @@ def pairwise(samples: Sequence[Mapping]) -> List[Dict]:
                 "ci_low": lo,
                 "ci_high": hi,
                 "p_value": p_value,
+                "p_resolution": 2.0 / (FROZEN["bootstrap_samples"] + 1),
+                "bootstrap_samples": FROZEN["bootstrap_samples"],
+                "block_length": FROZEN["block_length"],
                 "excludes_zero": bool(lo > 0 or hi < 0),
             })
     holm(rows)
@@ -358,7 +363,21 @@ def main(argv=None) -> int:
     parser.add_argument("--run-dir", default="results/stage4_verify/offline_verify")
     parser.add_argument("--matrix", default="data/unified_returns.xlsx")
     parser.add_argument("--out", default="results/stage3_risk")
+    parser.add_argument("--bootstrap-samples", type=int, default=None,
+                        help="重抽样次数（默认沿用冻结值，仅在与 3 号统一口径时修改）")
+    parser.add_argument("--block-length", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--correction", choices=("holm", "none"), default="holm")
     args = parser.parse_args(argv)
+    if args.bootstrap_samples:
+        FROZEN["bootstrap_samples"] = args.bootstrap_samples
+    if args.block_length:
+        FROZEN["block_length"] = args.block_length
+    if args.seed is not None:
+        FROZEN["seed"] = args.seed
+    if args.correction == "none":
+        for row in ():
+            pass
 
     samples = build_samples(args.matrix, os.path.join(args.run_dir, "rebalance_risk.csv"))
     daily = load_daily(os.path.join(args.run_dir, "daily_portfolio.csv"))
@@ -366,6 +385,10 @@ def main(argv=None) -> int:
     groups = group_means(samples)
     mock_rows = mock_budget_check(samples)
     pairs = pairwise(samples)
+    if args.correction == "none":
+        for row in pairs:
+            row["p_holm"] = row["p_value"]
+            row["significant_holm"] = bool(row["p_value"] < FROZEN["alpha"])
     states = state_breakdown(samples)
     eras = subsample(samples)
 
