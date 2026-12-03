@@ -425,7 +425,12 @@ class TestDeepSeekDecisionPipeline(unittest.TestCase):
             "as_of_date": self.market_data["as_of_date"],
         }
         self.sdk = self.enterContext(patch("llm_decision.client.OpenAI"))
-        self.enterContext(patch.dict("os.environ", {"DEEPSEEK_API_KEY": "offline-test"}))
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict("os.environ", {
+            "DEEPSEEK_API_KEY": "offline-test",
+            "STAGE5_BUDGET_LEDGER": str(Path(self.tmp) / "budget.json"),
+            "STAGE5_API_AUDIT": str(Path(self.tmp) / "audit.jsonl"),
+        }))
         self.sleep = self.enterContext(patch("llm_decision.client.time.sleep"))
         self.create = self.sdk.return_value.chat.completions.create
         self.create.return_value = self.response(json.dumps(self.decision))
@@ -461,10 +466,11 @@ class TestDeepSeekDecisionPipeline(unittest.TestCase):
         request = self.create.call_args.kwargs
         self.assertEqual(request["model"], "deepseek-flash")
         self.assertEqual(request["response_format"], {"type": "json_object"})
-        self.assertEqual(request["temperature"], 0)
-        self.assertEqual(request["max_tokens"], 3072)
+        self.assertEqual(request["temperature"], 0.1)
+        self.assertEqual(request["max_tokens"], 4096)
         self.assertEqual(request["extra_body"], {"thinking": {"type": "disabled"}})
         self.assertFalse(request["stream"])
+        self.assertNotIn("tools", request)
         self.assertEqual(
             json.loads(request["messages"][1]["content"]),
             build_model_input(self.market_data, "A"),
@@ -483,7 +489,7 @@ class TestDeepSeekDecisionPipeline(unittest.TestCase):
 
         with self.assertRaisesRegex(
             DeepSeekTruncationError,
-            r"finish_reason=length, max_tokens=3072, .*completion_tokens=160, attempt=1",
+            r"finish_reason=length, max_tokens=4096, .*completion_tokens=160, attempt=1",
         ):
             generate_decision(self.market_data, group="A")
 

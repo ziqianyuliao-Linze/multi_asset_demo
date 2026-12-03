@@ -1,0 +1,60 @@
+{
+  "version": "stage4-v1",
+  "_note": "Stage-five live pilot, interval 2026Q4. Signals 2026-08-31 / 2026-09-30 / 2026-10-30 (3 rebalances); first T+1 execution 2026-09-01; last execution 2026-11-02. Independent initialization: initial NAV 1,000,000, equal-weight capital weights and equal risk budget, 250-day risk window, cost 0.0003 one-way, no weight bounds. No feedback is shared with other intervals. Formal config/stage4_backtest.json is unchanged.",
+  "mode": "offline",
+  "allow_live_api": false,
+  "backtest": {
+    "start_date": "2026-09-01",
+    "end_date": "2026-11-02",
+    "first_signal_date": "2026-08-31",
+    "last_signal_date": "2026-10-30",
+    "expected_signal_count": 3,
+    "min_signal_history_observations": 500,
+    "weight_bounds": null,
+    "solver_max_iter": 200
+  },
+  "initial_conditions": {
+    "confirmed": true,
+    "confirmed_note": "Pilot interval starts from the frozen equal-weight initial conditions, identical to the formal main experiment.",
+    "initial_nav": 1000000.0,
+    "initial_weights": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "initial_risk_budget": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    }
+  },
+  "execution": {
+    "cost_rate_one_way": 0.0003,
+    "risk_window_days": 250,
+    "t_plus_one": true
+  },
+  "output": {
+    "root": "results/stage5_pilot",
+    "run_id": null,
+    "save_daily": true,
+    "save_per_group": true,
+    "checkpoint_every_group": true
+  },
+  "pilot": {
+    "stage": "stage5-live-pilot",
+    "interval": "2026Q4",
+    "expected_cycles": 3,
+    "expected_decisions": 12,
+    "model": "deepseek-flash",
+    "prompt_version": "2.1",
+    "thinking": "disabled",
+    "temperature": 0.1,
+    "max_tokens": 4096,
+    "response_format": "json_object",
+    "external_tools": false,
+    "shared_budget_cny": 20.0,
+    "budget_ledger": "results/stage5_pilot/budget_ledger.json",
+    "api_audit": "results/stage5_pilot/api_audit.jsonl",
+    "feedback_isolation": "no feedback is carried across the three pilot intervals"
+  }
+}
