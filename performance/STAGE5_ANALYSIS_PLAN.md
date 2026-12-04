@@ -149,3 +149,23 @@ py -3.14 -m pytest tests/test_stage5_performance_prep.py -q
 ```
 
 默认输出目录：`results/stage5_performance_prep/`。该目录按 `.gitignore` 不进版本库；代码、测试、分析方案和脚本进入版本库。
+
+## 10. 正式结果补充分析（Formal Supplement Analysis）
+
+正式结果接入后，3 号在既有 Bootstrap 与分状态结果之外补充两类只读分析：
+
+- 权重分化（Weight Divergence）：基于调仓目标权重 `target_*` 计算 A–D 两两 L1 距离 `Σ|w_X − w_Y|`（不除以 2），并按 `<1e-6` 统计近似相同期数；该指标用于判断“绩效接近是否对应决策/权重完全一致”，不替代 4 号的风险贡献与预算偏差分析。
+- 事件敏感性（Event Sensitivity）：主口径保留 2016-12-15 国债 ETF 流动性折价；敏感性口径仅将当日评价收益、净收益和日收益置零，重算 NAV、波动、Sharpe 与最大回撤，换手和成本字段不重算。
+
+```powershell
+cd D:\code\multi_asset_demo
+
+py -3.14 scripts/run_formal_supplement.py `
+  --daily results/formal_performance/daily_portfolio_all.csv `
+  --rebalance results/formal_performance/rebalance_risk_all.csv `
+  --out results/formal_performance/supplement
+
+py -3.14 scripts/package_stage5_deliverables.py
+```
+
+补充分析不调用付费 API，不修改冻结实验参数；生成结果位于 `results/formal_performance/supplement/`，按 `.gitignore` 不进版本库，代码、测试和打包脚本进入版本库。
