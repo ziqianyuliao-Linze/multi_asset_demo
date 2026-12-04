@@ -15,10 +15,13 @@ from unittest.mock import patch
 from openai import APIConnectionError
 
 from llm_decision.client import (
+    CONFIG_PATH,
+    DEFAULT_PARAMS,
     MAX_OUTPUT_TOKENS,
     MODEL_NAME,
     TEMPERATURE,
     DeepSeekClient,
+    load_llm_params,
 )
 from llm_decision.pricing import (
     BudgetExceededError,
@@ -29,7 +32,9 @@ from llm_decision.pricing import (
     estimate_reservation_cny,
     is_peak_time,
 )
+from stage3.integration import GROUPS
 from stage4.config import load_config, resolve_signal_dates
+from stage4.probe import build_probe_config
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -196,6 +201,62 @@ class TestClientContract(unittest.TestCase):
         )
         self.assertAlmostEqual(metadata["cost_cny"], expected)
 
+    def test_reasoning_fields_are_present_even_when_missing(self):
+        self.create.return_value = _response()
+        _, metadata = DeepSeekClient().generate("系统提示", {"as_of_date": "2026-09-30"})
+
+        self.assertIn("reasoning_tokens", metadata)
+        self.assertIsNone(metadata["reasoning_tokens"])
+        self.assertIn("reasoning_content", metadata)
+        self.assertIsNone(metadata["reasoning_content"])
+        record = json.loads(
+            self.audit_path.read_text(encoding="utf-8").strip().splitlines()[0]
+        )
+        self.assertIn("reasoning_tokens", record)
+        self.assertIsNone(record["reasoning_tokens"])
+        self.assertIn("reasoning_content", record)
+        self.assertIsNone(record["reasoning_content"])
+
+    def test_reasoning_tokens_and_content_marker_are_recorded(self):
+        usage = _usage()
+        usage.completion_tokens_details = SimpleNamespace(reasoning_tokens=12)
+        response = _response(usage=usage)
+        response.choices[0].message.reasoning_content = "内部推理"
+        self.create.return_value = response
+        _, metadata = DeepSeekClient().generate("系统提示", {"as_of_date": "2026-09-30"})
+
+        self.assertEqual(metadata["reasoning_tokens"], 12)
+        self.assertEqual(metadata["reasoning_content"], "present")
+        record = json.loads(
+            self.audit_path.read_text(encoding="utf-8").strip().splitlines()[0]
+        )
+        self.assertEqual(record["reasoning_tokens"], 12)
+        self.assertEqual(record["reasoning_content"], "present")
+
+        empty_usage = _usage()
+        empty_usage.completion_tokens_details = SimpleNamespace(reasoning_tokens=0)
+        empty_response = _response(usage=empty_usage)
+        empty_response.choices[0].message.reasoning_content = "   "
+        self.create.return_value = empty_response
+        _, empty_metadata = DeepSeekClient().generate(
+            "系统提示", {"as_of_date": "2026-09-30"}
+        )
+        self.assertEqual(empty_metadata["reasoning_tokens"], 0)
+        self.assertEqual(empty_metadata["reasoning_content"], "empty")
+
+    def test_custom_params_drive_request(self):
+        self.create.return_value = _response()
+        params = dict(DEFAULT_PARAMS, model="deepseek-test", temperature=0.3, max_tokens=512)
+        _, metadata = DeepSeekClient(params=params).generate(
+            "系统提示", {"as_of_date": "2026-09-30"}
+        )
+
+        request = self.create.call_args.kwargs
+        self.assertEqual(request["model"], "deepseek-test")
+        self.assertEqual(request["temperature"], 0.3)
+        self.assertEqual(request["max_tokens"], 512)
+        self.assertEqual(metadata["request_params"]["model"], "deepseek-test")
+
     def test_budget_exhausted_stops_before_request(self):
         with patch.dict("os.environ", {"STAGE5_BUDGET_LIMIT_CNY": "0.000001"}):
             with self.assertRaises(BudgetExceededError):
@@ -222,6 +283,62 @@ class TestClientContract(unittest.TestCase):
         self.assertEqual(records[1]["status"], "success")
         self.assertGreater(records[1]["budget_uncertain_cny"], 0.0)
         self.assertAlmostEqual(records[1]["budget_spent_cny"], records[1]["cost_cny"])
+
+
+class TestProbeConfig(unittest.TestCase):
+
+    def test_probe_is_one_signal_four_groups_and_isolated(self):
+        base = load_config(BASE_DIR / "config" / "stage4_backtest.json")
+        config = build_probe_config(
+            base,
+            matrix_path=MATRIX,
+            run_id="probe_test",
+            output_root="results/stage5_probe_test",
+        )
+        resolved = resolve_signal_dates(config, MATRIX)
+        self.assertEqual(resolved["signal_count"], 1)
+        self.assertEqual(resolved["signals"], ["2026-10-30"])
+        self.assertEqual(resolved["first_trade_date"], "2026-11-02")
+        self.assertEqual(len(GROUPS), 4)
+        self.assertEqual(config["mode"], "live")
+        self.assertTrue(config["allow_live_api"])
+        self.assertEqual(config["output"]["root"], "results/stage5_probe_test")
+        self.assertEqual(config["output"]["run_id"], "probe_test")
+        self.assertEqual(base["mode"], "offline")
+        self.assertIsNone(base["output"]["run_id"])
+
+
+class TestLLMParamsConfig(unittest.TestCase):
+
+    def test_repository_config_matches_formal_contract(self):
+        self.assertTrue(CONFIG_PATH.exists())
+        params = load_llm_params()
+        self.assertEqual(params["model"], "deepseek-flash")
+        self.assertEqual(params["temperature"], 0.1)
+        self.assertEqual(params["max_tokens"], 4096)
+        self.assertEqual(params["thinking_mode"], "disabled")
+        self.assertEqual(params["thinking_extra_body"], {"thinking": {"type": "disabled"}})
+
+    def test_config_overrides_defaults(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(tmp) / "llm_params.json"
+        path.write_text(
+            json.dumps({"model": "custom-model", "max_tokens": 1280, "_note": "ignored"}),
+            encoding="utf-8",
+        )
+        params = load_llm_params(path)
+        self.assertEqual(params["model"], "custom-model")
+        self.assertEqual(params["max_tokens"], 1280)
+        self.assertNotIn("_note", params)
+        # Unspecified keys keep the frozen defaults.
+        self.assertEqual(params["temperature"], DEFAULT_PARAMS["temperature"])
+
+    def test_invalid_max_tokens_is_rejected(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(tmp) / "llm_params.json"
+        path.write_text(json.dumps({"max_tokens": 0}), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            load_llm_params(path)
 
 
 class TestPilotConfigs(unittest.TestCase):

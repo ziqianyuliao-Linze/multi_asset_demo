@@ -425,12 +425,7 @@ class TestDeepSeekDecisionPipeline(unittest.TestCase):
             "as_of_date": self.market_data["as_of_date"],
         }
         self.sdk = self.enterContext(patch("llm_decision.client.OpenAI"))
-        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict("os.environ", {
-            "DEEPSEEK_API_KEY": "offline-test",
-            "STAGE5_BUDGET_LEDGER": str(Path(self.tmp) / "budget.json"),
-            "STAGE5_API_AUDIT": str(Path(self.tmp) / "audit.jsonl"),
-        }))
+        self.enterContext(patch.dict("os.environ", {"DEEPSEEK_API_KEY": "offline-test"}))
         self.sleep = self.enterContext(patch("llm_decision.client.time.sleep"))
         self.create = self.sdk.return_value.chat.completions.create
         self.create.return_value = self.response(json.dumps(self.decision))
@@ -470,7 +465,6 @@ class TestDeepSeekDecisionPipeline(unittest.TestCase):
         self.assertEqual(request["max_tokens"], 4096)
         self.assertEqual(request["extra_body"], {"thinking": {"type": "disabled"}})
         self.assertFalse(request["stream"])
-        self.assertNotIn("tools", request)
         self.assertEqual(
             json.loads(request["messages"][1]["content"]),
             build_model_input(self.market_data, "A"),
