@@ -1,15 +1,16 @@
-"""第五阶段 3 号：配对 Sharpe 差异的移动区块 Bootstrap 与 FDR 校正。
+"""第五阶段 3 号：配对 Bootstrap、Holm 校正与交易效率检验。
 
-统计口径（统一数据口径说明第十二节，冻结）：
+统计口径（与 4 号 2026-12-04 清单统一）：
 
-- 移动区块长度：20 个交易日；
-- Bootstrap 重复次数：5,000；
-- 随机种子：20261124；
-- 预设比较：B−A、C−B、D−C、D−A；
-- 四项比较属于同一检验族，采用 Benjamini-Hochberg 方法控制 5% 错误发现率；
-- 输出成对 Sharpe 差的 95% 置信区间。
+- Sharpe 绩效检验：日频配对；移动区块长度 20 个交易日；
+- 换手 / 成本检验：调仓期配对；移动区块长度 5 个调仓期；
+- Bootstrap 重复次数：5,000；随机种子：20261204；
+- p 值：双侧，``2 * (min(below, above) + 1) / (N + 1)``；
+- 多重检验：同一指标比较族使用 Holm 方法控制 5% 显著性水平；
+- Sharpe 预设比较：B−A、C−B、D−C、D−A；
+- 交易效率预设比较：D−A、D−B、D−C（D 为风险归因反馈组）。
 
-本模块只读收益序列，不调用模型 API，不修改实验参数。
+本模块只读收益或调仓期指标序列，不调用模型 API，不修改实验参数。
 """
 from __future__ import annotations
 
@@ -22,16 +23,24 @@ import numpy as np
 from performance import contract as C
 
 BLOCK_LENGTH = 20
+PERIOD_BLOCK_LENGTH = 5
 BOOTSTRAP_REPEATS = 5_000
-BOOTSTRAP_SEED = 20261124
-FDR_LEVEL = 0.05
+BOOTSTRAP_SEED = 20261204
+ALPHA_LEVEL = 0.05
+ADJUSTMENT_METHOD = "holm"
 
-# 比较方向：strategy_b 的 Sharpe 减去 strategy_a 的 Sharpe。
+# 比较方向：strategy_b 减去 strategy_a。
 COMPARISONS: tuple[tuple[str, str, str], ...] = (
     ("B-A", "B_return_feedback", "A_no_feedback"),
     ("C-B", "C_risk_feedback", "B_return_feedback"),
     ("D-C", "D_attribution_feedback", "C_risk_feedback"),
     ("D-A", "D_attribution_feedback", "A_no_feedback"),
+)
+
+EFFICIENCY_COMPARISONS: tuple[tuple[str, str, str], ...] = (
+    ("D-A", "D_attribution_feedback", "A_no_feedback"),
+    ("D-B", "D_attribution_feedback", "B_return_feedback"),
+    ("D-C", "D_attribution_feedback", "C_risk_feedback"),
 )
 
 _RETURN_FIELDS = ("evaluation_return", "daily_return", "net_return")
@@ -49,12 +58,12 @@ class ComparisonResult:
     ci_low: float
     ci_high: float
     p_value: float
-    bh_adjusted_p: float
+    holm_adjusted_p: float
     significant_at_5pct: bool
     repeats: int
     block_length: int
     seed: int
-    n_days: int
+    n_observations: int
 
     def as_dict(self) -> dict:
         return {
@@ -69,12 +78,53 @@ class ComparisonResult:
             "ci_low_95": self.ci_low,
             "ci_high_95": self.ci_high,
             "p_value": self.p_value,
-            "bh_adjusted_p": self.bh_adjusted_p,
+            "holm_adjusted_p": self.holm_adjusted_p,
             "significant_at_5pct": self.significant_at_5pct,
             "repeats": self.repeats,
             "block_length": self.block_length,
             "seed": self.seed,
-            "n_days": self.n_days,
+            "n_days": self.n_observations,
+        }
+
+
+@dataclass(frozen=True)
+class PeriodComparisonResult:
+    comparison_id: str
+    strategy_b: str
+    strategy_a: str
+    metric_field: str
+    metric_label: str
+    observed_mean_diff: float
+    bootstrap_mean_diff: float
+    ci_low: float
+    ci_high: float
+    p_value: float
+    holm_adjusted_p: float
+    significant_at_5pct: bool
+    repeats: int
+    block_length: int
+    seed: int
+    n_periods: int
+
+    def as_dict(self) -> dict:
+        return {
+            "comparison_id": self.comparison_id,
+            "strategy_b": self.strategy_b,
+            "strategy_a": self.strategy_a,
+            "direction": f"{self.strategy_b} - {self.strategy_a}",
+            "metric_field": self.metric_field,
+            "metric_label": self.metric_label,
+            "observed_mean_diff": self.observed_mean_diff,
+            "bootstrap_mean_diff": self.bootstrap_mean_diff,
+            "ci_low_95": self.ci_low,
+            "ci_high_95": self.ci_high,
+            "p_value": self.p_value,
+            "holm_adjusted_p": self.holm_adjusted_p,
+            "significant_at_5pct": self.significant_at_5pct,
+            "repeats": self.repeats,
+            "block_length": self.block_length,
+            "seed": self.seed,
+            "n_periods": self.n_periods,
         }
 
 
@@ -115,48 +165,83 @@ def aligned_returns(grouped_rows: Mapping[str, Sequence[Mapping]],
         raise ValueError(f"统计检验缺少策略：{', '.join(missing)}")
 
     date_sets: list[list[str]] = []
+    by_date: dict[str, dict[str, float]] = {}
     for strategy in required_strategies:
         rows = sorted(grouped_rows[strategy], key=lambda row: str(row["date"]))
         dates = [str(row["date"])[:10] for row in rows]
         if len(set(dates)) != len(dates):
             raise ValueError(f"策略 {strategy} 存在重复交易日")
         date_sets.append(dates)
+        by_date[strategy] = {
+            str(row["date"])[:10]: _return_value(row, strategy) for row in rows
+        }
 
     dates = sorted(set(date_sets[0]).intersection(*(set(x) for x in date_sets[1:])))
     if len(dates) < 2:
         raise ValueError("对齐后的有效交易日不足两个，不能进行统计检验")
 
-    out: dict[str, np.ndarray] = {}
-    by_date: dict[str, dict[str, float]] = {}
-    for strategy in required_strategies:
-        ordered = sorted(grouped_rows[strategy], key=lambda row: str(row["date"]))
-        by_date[strategy] = {
-            str(row["date"])[:10]: _return_value(row, strategy) for row in ordered
-        }
-    for strategy in required_strategies:
-        out[strategy] = np.asarray([by_date[strategy][date] for date in dates], dtype=float)
+    out: dict[str, np.ndarray] = {
+        strategy: np.asarray([by_date[strategy][date] for date in dates], dtype=float)
+        for strategy in required_strategies
+    }
     return dates, out
 
 
-def _resampled_indices(n_days: int, block_length: int, repeats: int,
+def aligned_periods(grouped_rows: Mapping[str, Sequence[Mapping]],
+                    required_strategies: Sequence[str], metric_field: str
+                    ) -> tuple[list[str], dict[str, np.ndarray]]:
+    """按信号日交集对齐调仓期指标；缺失或非有限值直接报错。"""
+    missing = [key for key in required_strategies if key not in grouped_rows]
+    if missing:
+        raise ValueError(f"交易效率检验缺少策略：{', '.join(missing)}")
+
+    date_sets: list[list[str]] = []
+    by_date: dict[str, dict[str, float]] = {}
+    for strategy in required_strategies:
+        ordered = sorted(grouped_rows[strategy], key=lambda row: str(row.get("signal_date", "")))
+        dates = [str(row.get("signal_date", ""))[:10] for row in ordered]
+        if len(dates) != len(set(dates)):
+            raise ValueError(f"策略 {strategy} 存在重复信号日")
+        date_sets.append(dates)
+        metric_by_date: dict[str, float] = {}
+        for row in ordered:
+            date = str(row.get("signal_date", ""))[:10]
+            value = row.get(metric_field)
+            if value is None:
+                raise ValueError(f"策略 {strategy} 的 {metric_field} 缺失")
+            number = float(value)
+            if not math.isfinite(number):
+                raise ValueError(f"策略 {strategy} 的 {metric_field} 不是有限数值")
+            metric_by_date[date] = number
+        by_date[strategy] = metric_by_date
+
+    dates = sorted(set(date_sets[0]).intersection(*(set(x) for x in date_sets[1:])))
+    if len(dates) < 2:
+        raise ValueError("对齐后的有效调仓期不足两个，不能进行交易效率检验")
+    out = {strategy: np.asarray([by_date[strategy][date] for date in dates], dtype=float)
+           for strategy in required_strategies}
+    return dates, out
+
+
+def _resampled_indices(n_observations: int, block_length: int, repeats: int,
                        rng: np.random.Generator) -> list[np.ndarray]:
     if block_length < 1:
         raise ValueError("区块长度必须为正整数")
-    if block_length > n_days:
-        raise ValueError(f"区块长度 {block_length} 超过交易日数量 {n_days}")
-    blocks = int(math.ceil(n_days / block_length))
+    if block_length > n_observations:
+        raise ValueError(f"区块长度 {block_length} 超过观测数量 {n_observations}")
+    blocks = int(math.ceil(n_observations / block_length))
     indices: list[np.ndarray] = []
     for _ in range(repeats):
-        block_starts = rng.integers(0, n_days - block_length + 1, size=blocks)
+        block_starts = rng.integers(0, n_observations - block_length + 1, size=blocks)
         blocks_index = np.concatenate([
             np.arange(start, start + block_length) for start in block_starts
-        ])[:n_days]
+        ])[:n_observations]
         indices.append(blocks_index)
     return indices
 
 
-def benjamini_hochberg(p_values: Sequence[float]) -> list[float]:
-    """BH FDR 校正；返回与输入同序的调整后 p 值。"""
+def holm_adjust(p_values: Sequence[float]) -> list[float]:
+    """Holm 分步校正；返回与输入同序的调整后 p 值。"""
     p = np.asarray(p_values, dtype=float)
     if p.size == 0:
         return []
@@ -165,13 +250,19 @@ def benjamini_hochberg(p_values: Sequence[float]) -> list[float]:
     m = p.size
     order = np.argsort(p)
     adjusted = np.empty(m)
-    previous = 1.0
-    for rank_from_end, strategy_order in enumerate(reversed(order), start=1):
-        rank = m - rank_from_end + 1
-        value = min(previous, float(p[strategy_order]) * m / rank)
-        adjusted[strategy_order] = min(1.0, value)
-        previous = adjusted[strategy_order]
+    running = 0.0
+    for rank, idx in enumerate(order):
+        value = min(1.0, float(p[idx]) * (m - rank))
+        running = max(running, value)
+        adjusted[idx] = running
     return [float(x) for x in adjusted]
+
+
+def _two_sided_p(bootstrap: np.ndarray) -> float:
+    """双侧 Bootstrap p 值：以 0 为原假设中心，保留 +1 连续性校正。"""
+    below = int(np.sum(bootstrap < 0.0))
+    above = int(np.sum(bootstrap > 0.0))
+    return min(1.0, 2.0 * (min(below, above) + 1.0) / (len(bootstrap) + 1.0))
 
 
 def bootstrap_sharpe_differences(
@@ -182,12 +273,11 @@ def bootstrap_sharpe_differences(
     seed: int = BOOTSTRAP_SEED,
     rf_annual: float = C.RISK_FREE_ANNUAL,
 ) -> list[ComparisonResult]:
-    """对预设 A—D 比较做配对移动区块 Bootstrap，并输出 BH 校正后的 p 值。"""
+    """对预设 A—D 比较做配对移动区块 Bootstrap，并输出 Holm 校正后的 p 值。"""
     required = sorted({b for _, b, _ in comparisons} | {a for _, _, a in comparisons})
     dates, returns = aligned_returns(grouped_rows, required)
-    n_days = len(dates)
     rng = np.random.default_rng(seed)
-    resamples = _resampled_indices(n_days, block_length, repeats, rng)
+    resamples = _resampled_indices(len(dates), block_length, repeats, rng)
 
     observed_sharpe = {key: sharpe_ratio(returns[key], rf_annual) for key in required}
     bootstrap_diffs: dict[str, np.ndarray] = {
@@ -207,10 +297,9 @@ def bootstrap_sharpe_differences(
     for comparison_id, strategy_b, strategy_a in comparisons:
         observed[comparison_id] = observed_sharpe[strategy_b] - observed_sharpe[strategy_a]
         boot = bootstrap_diffs[comparison_id]
-        extreme = np.sum(np.abs(boot) >= abs(observed[comparison_id]))
-        raw_p.append(float((extreme + 1) / (repeats + 1)))
+        raw_p.append(_two_sided_p(boot))
 
-    adjusted_p = benjamini_hochberg(raw_p)
+    adjusted_p = holm_adjust(raw_p)
     results: list[ComparisonResult] = []
     for (comparison_id, strategy_b, strategy_a), p_value, adj_p in zip(
         comparisons, raw_p, adjusted_p
@@ -227,11 +316,69 @@ def bootstrap_sharpe_differences(
             ci_low=float(np.quantile(boot, 0.025)),
             ci_high=float(np.quantile(boot, 0.975)),
             p_value=p_value,
-            bh_adjusted_p=adj_p,
-            significant_at_5pct=bool(adj_p < FDR_LEVEL),
+            holm_adjusted_p=adj_p,
+            significant_at_5pct=bool(adj_p < ALPHA_LEVEL),
             repeats=repeats,
             block_length=block_length,
             seed=seed,
-            n_days=n_days,
+            n_observations=len(dates),
+        ))
+    return results
+
+
+def bootstrap_period_differences(
+    grouped_rows: Mapping[str, Sequence[Mapping]],
+    metric_field: str,
+    metric_label: str,
+    comparisons: Sequence[tuple[str, str, str]] = EFFICIENCY_COMPARISONS,
+    block_length: int = PERIOD_BLOCK_LENGTH,
+    repeats: int = BOOTSTRAP_REPEATS,
+    seed: int = BOOTSTRAP_SEED,
+) -> list[PeriodComparisonResult]:
+    """对调仓期配对指标（换手 / 成本）做移动区块 Bootstrap。"""
+    required = sorted({b for _, b, _ in comparisons} | {a for _, _, a in comparisons})
+    dates, metrics = aligned_periods(grouped_rows, required, metric_field)
+    rng = np.random.default_rng(seed)
+    resamples = _resampled_indices(len(dates), block_length, repeats, rng)
+
+    observed = {
+        comparison_id: float(np.mean(metrics[strategy_b] - metrics[strategy_a]))
+        for comparison_id, strategy_b, strategy_a in comparisons
+    }
+    bootstrap_diffs: dict[str, np.ndarray] = {
+        comparison_id: np.empty(repeats, dtype=float)
+        for comparison_id, _, _ in comparisons
+    }
+
+    for repeat, idx in enumerate(resamples):
+        for comparison_id, strategy_b, strategy_a in comparisons:
+            boot_diff = metrics[strategy_b][idx] - metrics[strategy_a][idx]
+            bootstrap_diffs[comparison_id][repeat] = float(np.mean(boot_diff))
+
+    raw_p = [_two_sided_p(bootstrap_diffs[comparison_id])
+             for comparison_id, _, _ in comparisons]
+    adjusted_p = holm_adjust(raw_p)
+    results: list[PeriodComparisonResult] = []
+    for (comparison_id, strategy_b, strategy_a), p_value, adj_p in zip(
+        comparisons, raw_p, adjusted_p
+    ):
+        boot = bootstrap_diffs[comparison_id]
+        results.append(PeriodComparisonResult(
+            comparison_id=comparison_id,
+            strategy_b=strategy_b,
+            strategy_a=strategy_a,
+            metric_field=metric_field,
+            metric_label=metric_label,
+            observed_mean_diff=observed[comparison_id],
+            bootstrap_mean_diff=float(np.mean(boot)),
+            ci_low=float(np.quantile(boot, 0.025)),
+            ci_high=float(np.quantile(boot, 0.975)),
+            p_value=p_value,
+            holm_adjusted_p=adj_p,
+            significant_at_5pct=bool(adj_p < ALPHA_LEVEL),
+            repeats=repeats,
+            block_length=block_length,
+            seed=seed,
+            n_periods=len(dates),
         ))
     return results

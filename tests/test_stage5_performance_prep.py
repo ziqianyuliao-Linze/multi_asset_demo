@@ -41,10 +41,13 @@ def _grouped(returns: list[float]) -> dict[str, list[dict]]:
 
 def test_frozen_comparisons_and_statistics_constants():
     assert st.BLOCK_LENGTH == 20
+    assert st.PERIOD_BLOCK_LENGTH == 5
     assert st.BOOTSTRAP_REPEATS == 5_000
-    assert st.BOOTSTRAP_SEED == 20261124
-    assert st.FDR_LEVEL == 0.05
+    assert st.BOOTSTRAP_SEED == 20261204
+    assert st.ALPHA_LEVEL == 0.05
+    assert st.ADJUSTMENT_METHOD == "holm"
     assert [item[0] for item in st.COMPARISONS] == ["B-A", "C-B", "D-C", "D-A"]
+    assert [item[0] for item in st.EFFICIENCY_COMPARISONS] == ["D-A", "D-B", "D-C"]
 
 
 def test_bootstrap_identical_strategies_has_zero_diff_and_is_deterministic():
@@ -57,15 +60,15 @@ def test_bootstrap_identical_strategies_has_zero_diff_and_is_deterministic():
         assert result.observed_diff == pytest.approx(0.0, abs=1e-12)
         assert result.ci_low == pytest.approx(0.0, abs=1e-12)
         assert result.ci_high == pytest.approx(0.0, abs=1e-12)
-        assert result.p_value == pytest.approx(1.0)
-        assert result.bh_adjusted_p == pytest.approx(1.0)
+        assert result.p_value == pytest.approx(2.0 / 21.0)
+        assert result.holm_adjusted_p == pytest.approx(4.0 * 2.0 / 21.0)
         assert result.significant_at_5pct is False
-        assert result.n_days == len(grouped["A_no_feedback"])
+        assert result.n_observations == len(grouped["A_no_feedback"])
 
 
-def test_benjamini_hochberg_is_monotone_and_capped():
-    adjusted = st.benjamini_hochberg([0.20, 0.01, 0.03, 0.05])
-    assert adjusted == pytest.approx([0.2, 0.04, 0.06, 1 / 15], abs=1e-12)
+def test_holm_is_monotone_and_capped():
+    adjusted = st.holm_adjust([0.20, 0.01, 0.03, 0.05])
+    assert adjusted == pytest.approx([0.20, 0.04, 0.09, 0.10], abs=1e-12)
     assert all(0.0 <= x <= 1.0 for x in adjusted)
 
 
@@ -76,8 +79,7 @@ def test_aligned_returns_reject_missing_strategy():
         st.bootstrap_sharpe_differences(grouped, repeats=5)
 
 
-def test_run_preparation_writes_offline_tables_and_charts(tmp_path: Path):
-    returns = _returns(30)
+def _write_daily(tmp_path: Path, returns: list[float]) -> Path:
     daily = tmp_path / "daily_portfolio.csv"
     with daily.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(
@@ -94,25 +96,67 @@ def test_run_preparation_writes_offline_tables_and_charts(tmp_path: Path):
                     "evaluation_return": ret,
                     "market_state_label": "risk_on" if index % 2 == 0 else "neutral",
                 })
+    return daily
+
+
+def _write_rebalance(tmp_path: Path, periods: int) -> Path:
+    rebalance = tmp_path / "rebalance_risk_all.csv"
+    with rebalance.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(
+            stream,
+            fieldnames=("signal_date", "group", "turnover", "cost_amount"),
+        )
+        writer.writeheader()
+        dates = [f"2020-01-{index + 1:02d}" for index in range(periods)]
+        for group in C.GROUP_STRATEGY:
+            for index, date in enumerate(dates):
+                writer.writerow({
+                    "signal_date": date,
+                    "group": group,
+                    "turnover": 0.10,
+                    "cost_amount": 100.0,
+                })
+    return rebalance
+
+
+def test_run_preparation_writes_offline_tables_and_charts(tmp_path: Path):
+    returns = _returns(30)
+    daily = _write_daily(tmp_path, returns)
+    rebalance = _write_rebalance(tmp_path, len(returns))
 
     out = tmp_path / "stage5_prep"
-    summary = analysis_prep.run_preparation(daily, out, repeats=10, horizon=5)
+    summary = analysis_prep.run_preparation(
+        daily, out, repeats=10, horizon=5, rebalance_csv=rebalance,
+    )
 
     assert (out / "sharpe_bootstrap_comparison.csv").exists()
     assert (out / "market_state_performance.csv").exists()
     assert (out / "sharpe_bootstrap_ci.png").exists()
     assert (out / "market_state_performance.png").exists()
+    assert (out / "trading_efficiency_bootstrap.csv").exists()
+    assert (out / "turnover_efficiency_ci.png").exists()
+    assert (out / "transaction_cost_efficiency_ci.png").exists()
     summary_path = out / "preparation_summary.json"
     assert summary_path.exists()
 
     saved = json.loads(summary_path.read_text(encoding="utf-8"))
     assert saved["mode"] == C.MODE_OFFLINE
     assert saved["warning"]
-    assert saved["frozen_statistics"]["seed"] == 20261124
+    assert saved["frozen_statistics"]["seed"] == 20261204
+    assert saved["frozen_statistics"]["adjustment_method"] == "holm"
+    assert saved["frozen_statistics"]["period_block_length"] == 5
     assert saved["input"]["strategy_count"] == 4
     assert saved["state_analysis"]["rows"] > 0
+    assert saved["efficiency_analysis"]["rows"] == 6
     assert "3 号负责绩效对比" in saved["boundary"]
 
     metrics = list(csv.DictReader((out / "sharpe_bootstrap_comparison.csv").open(encoding="utf-8-sig")))
     assert len(metrics) == 4
     assert {row["comparison_id"] for row in metrics} == {"B-A", "C-B", "D-C", "D-A"}
+
+    efficiency = list(csv.DictReader(
+        (out / "trading_efficiency_bootstrap.csv").open(encoding="utf-8-sig")
+    ))
+    assert len(efficiency) == 6
+    assert {row["metric_field"] for row in efficiency} == {"turnover", "cost_amount"}
+    assert {row["comparison_id"] for row in efficiency} == {"D-A", "D-B", "D-C"}

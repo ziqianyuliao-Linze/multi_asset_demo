@@ -33,8 +33,8 @@
 | `objective_label.py` | 3 号独立客观分类 `market_state_label`；规则 `objective-rules-v1`，同一信号日七策略一致，**不进入模型输入** |
 | `loader.py` | 基准账本 / 5 号 CSV 对齐成同一行结构；缺正式模型结果时用标注 synthetic 的模拟曲线打通流水线 |
 | `plotting.py` | 累计净值图、回撤图、核心指标对比柱状图；Mock/Formal 标题显式区分 |
-| `statistical_tests.py` | 第五阶段配对 Sharpe 差异移动区块 Bootstrap、BH FDR 校正与确定性检验口径 |
-| `analysis_prep.py` | 第五阶段离线绩效分析准备：显著性表、分状态表、Bootstrap 置信区间图与状态表现图 |
+| `statistical_tests.py` | 第五阶段配对 Sharpe / 换手 / 成本差异移动区块 Bootstrap、Holm 校正与确定性检验口径 |
+| `analysis_prep.py` | 第五阶段离线绩效分析准备：Sharpe 与交易效率显著性表、分状态表、Bootstrap 置信区间图与状态表现图 |
 | `STAGE5_ANALYSIS_PLAN.md` | 3 号第五阶段绩效分析范围、输入、指标、统计口径、结论框架与交接清单 |
 | `run_performance.py` | 主入口：读基准账本与（可选）5 号 CSV → 校验 → 指标 → 对比表 → 三张图 |
 | `test_performance.py` | 公式、标签、校验、加载与标签回填回归测试 |

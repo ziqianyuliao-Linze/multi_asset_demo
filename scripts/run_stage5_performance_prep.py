@@ -1,7 +1,7 @@
 """第五阶段 3 号绩效分析准备入口。
 
-只读离线 / 现有统一逐日表，输出 Sharpe 配对 Bootstrap 检验、分市场状态表现
-和对应图表；不调用付费 API，不修改冻结实验参数。
+只读离线 / 现有统一逐日表和调仓风险表，输出 Sharpe / 交易效率配对 Bootstrap 检验、
+分市场状态表现和对应图表；不调用付费 API，不修改冻结实验参数。
 
 用法（仓库根目录）：
     py -3.14 scripts/run_stage5_performance_prep.py
@@ -29,6 +29,11 @@ def main() -> int:
         help="5 号或离线联调交付的统一逐日表 daily_portfolio.csv",
     )
     parser.add_argument(
+        "--rebalance",
+        default=None,
+        help="5 号或离线联调交付的统一调仓风险表 rebalance_risk_all.csv；提供后补充换手 / 成本效率检验",
+    )
+    parser.add_argument(
         "--out",
         default=str(ROOT / "results" / "stage5_performance_prep"),
         help="分析准备输出目录",
@@ -47,6 +52,7 @@ def main() -> int:
         out_dir=args.out,
         horizon=args.horizon,
         mode=args.mode,
+        rebalance_csv=args.rebalance,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

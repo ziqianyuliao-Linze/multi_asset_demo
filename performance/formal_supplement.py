@@ -1,9 +1,13 @@
-"""第五阶段正式绩效补充分析：权重分化与 2016-12-15 事件敏感性。
+"""第五阶段正式绩效补充：A–D 目标权重分化与 2016-12-15 事件敏感性。
 
 本模块只消费 5 号交付的统一逐日表与调仓风险表，不调用 API，不修改冻结参数。
-权重距离按 4 号口径中的目标权重与 L1（不除以 2）计算；“近似相同”阈值采用
-1e-6。事件敏感性只重算收益、净值、波动、Sharpe 与回撤，不把剔除事件日的结果
-写成主口径。
+
+权重口径：目标权重 ``target_*`` 的两两 L1 距离，``Σ|w_X − w_Y|``，不除以 2；
+“近似相同”阈值采用 1e-6。
+
+事件口径：将事件日评价 / 净 / 日收益置为 0 后重算指标；主口径仍保留事件日。
+事件日收益只解释 MDD 的一部分，模块同时输出回撤峰值 / 谷底日期、事件日损失占
+MDD 比例和剔除事件日后的剩余回撤深度，避免写成“回撤主要由事件当日构成”。
 """
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ import json
 import math
 import statistics
 from pathlib import Path
+from typing import Mapping, Sequence
 
 import matplotlib
 
@@ -37,16 +42,14 @@ def _float(value) -> float:
     return float(value)
 
 
-def _target_weights(row: dict) -> dict[str, float]:
-    weights = {}
-    for code in C.ASSET_CODES:
-        weights[code] = _float(row.get(f"target_{code}"))
+def _target_weights(row: Mapping) -> dict[str, float]:
+    weights = {code: _float(row.get(f"target_{code}")) for code in C.ASSET_CODES}
     if any(not math.isfinite(value) for value in weights.values()):
         raise ValueError(f"调仓行缺少目标权重：{row.get('signal_date')} {row.get('strategy')}")
     return weights
 
 
-def weight_divergence(rebalance_rows: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
+def weight_divergence(rebalance_rows: Mapping[str, list[dict]]) -> tuple[list[dict], list[dict]]:
     """A–D 目标权重两两 L1 / Euclidean 距离与近似相同期数。"""
     panel: list[dict] = []
     summary: list[dict] = []
@@ -105,7 +108,7 @@ def weight_divergence(rebalance_rows: dict[str, list[dict]]) -> tuple[list[dict]
     return summary, panel
 
 
-def _sensitivity_rows(rows: list[dict], event_date: str) -> list[dict]:
+def _sensitivity_rows(rows: Sequence[Mapping], event_date: str) -> list[dict]:
     sensitivity = []
     for row in rows:
         cloned = dict(row)
@@ -117,9 +120,19 @@ def _sensitivity_rows(rows: list[dict], event_date: str) -> list[dict]:
     return sensitivity
 
 
-def event_sensitivity(daily_rows: dict[str, list[dict]],
+def _drawdown_window(rows: Sequence[Mapping]) -> tuple[str, str, float, float]:
+    series = metrics.nav_series(list(rows))
+    dates = series["dates"]
+    navs = series["nav"]
+    drawdown = series["drawdown"]
+    trough_index = min(range(len(drawdown)), key=lambda idx: drawdown[idx])
+    peak_index = max(range(trough_index + 1), key=lambda idx: navs[idx])
+    return dates[peak_index], dates[trough_index], float(navs[peak_index]), float(navs[trough_index])
+
+
+def event_sensitivity(daily_rows: Mapping[str, list[dict]],
                       event_date: str = EVENT_DATE) -> list[dict]:
-    """将事件日评价收益置零后重算绩效，主口径仍保留事件日。"""
+    """剔除事件日收益后重算绩效，并输出事件日对 MDD 的贡献比例。"""
     original: dict[str, dict] = {}
     sensitivity: dict[str, dict] = {}
     event_rows: dict[str, dict] = {}
@@ -153,12 +166,26 @@ def event_sensitivity(daily_rows: dict[str, list[dict]],
     for strategy, base in original.items():
         altered = sensitivity[strategy]
         event = event_rows[strategy]
+        event_return = _float(event.get("net_return"))
+        mdd = base["max_drawdown"]
+        mdd_depth = abs(mdd) if mdd < 0 else 0.0
+        event_loss = abs(event_return) if event_return < 0 else 0.0
+        event_share = float(event_loss / mdd_depth) if mdd_depth > 0 else float("nan")
+        non_event_depth = float(mdd_depth - event_loss)
+        peak_date, trough_date, peak_nav, trough_nav = _drawdown_window(rows=daily_rows[strategy])
+
         out.append({
             "strategy": strategy,
             "label": base["label"],
             "group": base["group"],
             "event_date": event_date,
-            "event_net_return": _float(event.get("net_return")),
+            "event_net_return": event_return,
+            "event_day_return_share_of_mdd": event_share,
+            "non_event_drawdown_depth_pp": non_event_depth,
+            "mdd_peak_date": peak_date,
+            "mdd_trough_date": trough_date,
+            "mdd_peak_nav": peak_nav,
+            "mdd_trough_nav": trough_nav,
             "event_bond_weight_begin": _float(event.get("w_begin_511010")),
             "event_bond_weight_end": _float(event.get("w_511010")),
             "original_annual_return": base["annual_return"],
@@ -206,33 +233,47 @@ def plot_weight_divergence(panel: list[dict], path: Path) -> None:
     plt.close(fig)
 
 
-def run_supplement(daily_csv: str | Path, rebalance_csv: str | Path,
-                   out_dir: str | Path) -> dict:
-    daily_csv, rebalance_csv, out_dir = Path(daily_csv), Path(rebalance_csv), Path(out_dir)
+def run_supplement(daily_csv: str | Path, out_dir: str | Path,
+                   rebalance_csv: str | Path | None = None,
+                   mode: str = C.MODE_FORMAL) -> dict:
+    daily_csv, out_dir = Path(daily_csv), Path(out_dir)
+    rebalance_path = Path(rebalance_csv) if rebalance_csv is not None else None
     out_dir.mkdir(parents=True, exist_ok=True)
 
     daily_rows = loader.read_daily_portfolio(daily_csv)
-    rebalance_rows = loader.read_rebalance_risk(rebalance_csv)
-    weight_summary, weight_panel = weight_divergence(rebalance_rows)
     sensitivity_rows = event_sensitivity(daily_rows)
 
-    _write_csv(out_dir / "weight_divergence_summary.csv", weight_summary, list(weight_summary[0]))
-    _write_csv(out_dir / "weight_divergence_panel.csv", weight_panel, list(weight_panel[0]))
-    _write_csv(out_dir / "event_20161215_sensitivity.csv", sensitivity_rows,
-                list(sensitivity_rows[0]))
-    plot_weight_divergence(weight_panel, out_dir / "weight_divergence_l1.png")
+    weight_summary: list[dict] = []
+    weight_panel: list[dict] = []
+    if rebalance_path is not None:
+        rebalance_rows = loader.read_rebalance_risk(rebalance_path)
+        weight_summary, weight_panel = weight_divergence(rebalance_rows)
+        _write_csv(out_dir / "weight_divergence_summary.csv", weight_summary,
+                   list(weight_summary[0].keys()))
+        _write_csv(out_dir / "weight_divergence_panel.csv", weight_panel,
+                   list(weight_panel[0].keys()))
+        plot_weight_divergence(weight_panel, out_dir / "weight_divergence_l1.png")
 
+    _write_csv(out_dir / "event_20161215_sensitivity.csv", sensitivity_rows,
+                list(sensitivity_rows[0].keys()))
+
+    model_events = [row for row in sensitivity_rows if row["strategy"] in C.MODEL_KEYS]
+    bond_weights = [row["event_bond_weight_begin"] for row in model_events]
+    shares = [row["event_day_return_share_of_mdd"] for row in model_events]
     summary = {
+        "mode": mode,
         "event_date": EVENT_DATE,
         "weight_equality_tolerance": WEIGHT_EQUALITY_TOL,
         "weight_distance_basis": "target_* weights; L1 = Σ|w_X − w_Y|, not divided by 2",
         "sensitivity_rule": "Set event-day evaluation/net/daily return to zero; main results retain the event day.",
+        "event_bond_weight_begin_min": float(min(bond_weights)) if bond_weights else None,
+        "event_bond_weight_begin_max": float(max(bond_weights)) if bond_weights else None,
+        "event_day_return_share_of_mdd_range": [min(shares), max(shares)] if shares else [],
         "strategies": sorted(daily_rows),
         "outputs": [
-            "weight_divergence_summary.csv",
-            "weight_divergence_panel.csv",
+            *(["weight_divergence_summary.csv", "weight_divergence_panel.csv",
+               "weight_divergence_l1.png"] if weight_summary else []),
             "event_20161215_sensitivity.csv",
-            "weight_divergence_l1.png",
             "supplement_summary.json",
         ],
     }

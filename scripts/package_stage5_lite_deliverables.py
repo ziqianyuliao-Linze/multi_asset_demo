@@ -99,12 +99,14 @@ def main() -> int:
     state = read_csv(SIG / "market_state_performance.csv")
     weight = read_csv(SUPP / "weight_divergence_summary.csv")
     event = read_csv(SUPP / "event_20161215_sensitivity.csv")
+    efficiency = read_csv(SIG / "trading_efficiency_bootstrap.csv")
 
     copy_file(FORMAL / "performance_comparison.csv", "01_七策略绩效对比.csv", manifest)
     copy_file(SIG / "sharpe_bootstrap_comparison.csv", "02_Sharpe配对Bootstrap检验.csv", manifest)
     copy_file(SIG / "market_state_performance.csv", "03_分市场状态表现.csv", manifest)
     copy_file(SUPP / "weight_divergence_summary.csv", "04_权重分化检验.csv", manifest)
     copy_file(SUPP / "event_20161215_sensitivity.csv", "05_2016-12-15事件敏感性.csv", manifest)
+    copy_file(SIG / "trading_efficiency_bootstrap.csv", "06_换手与成本效率Bootstrap检验.csv", manifest)
 
     charts = [
         (FORMAL / "nav_comparison.png", "图1_累计净值对比.png", "图 1　七策略累计净值对比"),
@@ -112,6 +114,8 @@ def main() -> int:
         (SIG / "sharpe_bootstrap_ci.png", "图3_Sharpe差异Bootstrap置信区间.png", "图 3　A–D Sharpe 差异置信区间"),
         (SIG / "market_state_performance.png", "图4_分市场状态表现.png", "图 4　分市场状态前瞻表现"),
         (SUPP / "weight_divergence_l1.png", "图5_目标权重L1距离.png", "图 5　A–D 目标权重 L1 距离"),
+        (SIG / "turnover_efficiency_ci.png", "图6_换手效率Bootstrap置信区间.png", "图 6　D 相对其他组的换手差异置信区间"),
+        (SIG / "transaction_cost_efficiency_ci.png", "图7_交易成本效率Bootstrap置信区间.png", "图 7　D 相对其他组的成本金额差异置信区间"),
     ]
     for src, name, _ in charts:
         copy_file(src, name, manifest)
@@ -123,20 +127,27 @@ def main() -> int:
     boot_rows = [[
         r["comparison_id"], num(r["observed_sharpe_diff"]),
         f"[{num(r['ci_low_95'])}, {num(r['ci_high_95'])}]",
-        num(r["p_value"]), num(r["bh_adjusted_p"]), "否" if r["significant_at_5pct"] == "False" else "是",
+        num(r["p_value"]), num(r["holm_adjusted_p"]), "否" if r["significant_at_5pct"] == "False" else "是",
     ] for r in bootstrap]
+    eff_rows = [[
+        r["metric_label"], r["comparison_id"], num(r["observed_mean_diff"]),
+        f"[{num(r['ci_low_95'])}, {num(r['ci_high_95'])}]",
+        num(r["p_value"]), num(r["holm_adjusted_p"]),
+        "否" if r["significant_at_5pct"] == "False" else "是",
+    ] for r in efficiency]
     weight_rows = [[
         r["pair"], pct(r["mean_l1"], 3), pct(r["max_l1"], 3), r["max_l1_date"],
         pct(r["near_identical_share"], 2),
     ] for r in weight]
+    model_strategies = {"A_no_feedback", "B_return_feedback", "C_risk_feedback", "D_attribution_feedback"}
     state_rows = [[
-        r["label"], r["state"], pct(r["mean_forward_return"], 3),
+        r["strategy"], r["state"], pct(r["mean_forward_return"], 3),
         pct(r["median_forward_vol"], 3), pct(r["mean_max_drawdown"], 3),
-    ] for r in state if r["group"] == "model"]
+    ] for r in state if r["strategy"] in model_strategies]
     event_rows = [[
         r["label"], pct(r["original_max_drawdown"]), pct(r["sensitivity_max_drawdown"]),
         num(r["original_sharpe"]), num(r["sensitivity_sharpe"]),
-    ] for r in event if r["group"] == "model"]
+    ] for r in event if r["strategy"] in model_strategies]
 
     doc = Document()
     set_font(doc)
@@ -147,12 +158,15 @@ def main() -> int:
 
     doc.add_heading("结论", level=1)
     doc.add_paragraph(
-        "A–D 四组绩效高度接近；配对 Sharpe 差异未检出统计显著差异。四组权重每期均有差异，平均 L1 为 1.34%–2.26%，"
-        "因此不能写成“四组无差异”。样本期内风险平价 Sharpe 最高；D 组在 A–D 中描述性排序第一，但未统计显著优于其他组。"
+        "A–D 四组绩效高度接近；配对 Sharpe 差异未检出统计显著差异。实测 Sharpe 排序为 D 1.0484 > B 1.0453 > A 1.0448 > C 1.0405，"
+        "D 在 A–D 中描述性排序第一，但未统计显著优于其他组；样本期内风险平价 Sharpe 最高。四组权重每期均有差异，平均 L1 为 1.34%–2.26%，因此不能写成“四组无差异”。"
     )
     doc.add_paragraph(
-        "2016-12-15 国债 ETF 流动性折价解释了 A–D 回撤低点的主要幅度；剔除当日后最大回撤改善，Sharpe 排序不变。"
-        "限制：30 条逐句数值一致性抽样尚未闭环；反馈机制有效性归 4 号风险分析。"
+        "交易效率：D 相对 A/B/C 的单边换手和成本金额均更低，配对 Bootstrap 95% 置信区间均低于 0，Holm 校正后 5% 显著；成本金额未换算 bps，分母口径待 5 号确认。"
+    )
+    doc.add_paragraph(
+        "2016-12-15 当日损失约占 A–D 最大回撤的 33.3%–34.3%；其余约 3.05–3.20pp 来自 2016-11-09 起的累计回撤，不能表述为“回撤主要由事件当日构成”。"
+        "事件日债券期初权重区间为 81.7%–83.8%；剔除当日后最大回撤改善，Sharpe 排序不变。限制：30 条逐句数值一致性抽样尚未闭环；反馈机制有效性归 4 号风险分析。"
     )
 
     doc.add_heading("关键绩效", level=1)
@@ -162,10 +176,15 @@ def main() -> int:
     doc.add_picture(str(DEST / charts[1][1]), width=Cm(13.5))
     caption(doc, charts[1][2])
 
-    doc.add_heading("显著性与权重分化", level=1)
-    add_table(doc, ["比较", "Sharpe 差", "95% 置信区间", "p 值", "BH p", "5% 显著"], boot_rows)
+    doc.add_heading("显著性、交易效率与权重分化", level=1)
+    add_table(doc, ["比较", "Sharpe 差", "95% 置信区间", "p 值", "Holm p", "5% 显著"], boot_rows)
     doc.add_picture(str(DEST / charts[2][1]), width=Cm(13.5))
     caption(doc, charts[2][2])
+    add_table(doc, ["指标", "比较", "均值差", "95% 置信区间", "p 值", "Holm p", "5% 显著"], eff_rows)
+    doc.add_picture(str(DEST / charts[5][1]), width=Cm(13.5))
+    caption(doc, charts[5][2])
+    doc.add_picture(str(DEST / charts[6][1]), width=Cm(13.5))
+    caption(doc, charts[6][2])
     add_table(doc, ["配对", "平均 L1", "最大 L1", "最大 L1 日期", "近似相同占比"], weight_rows)
     doc.add_picture(str(DEST / charts[4][1]), width=Cm(13.5))
     caption(doc, charts[4][2])
@@ -176,8 +195,8 @@ def main() -> int:
     caption(doc, charts[3][2])
     add_table(doc, ["策略", "原始最大回撤", "敏感性最大回撤", "原始 Sharpe", "敏感性 Sharpe"], event_rows)
     doc.add_paragraph(
-        "口径：日频净收益；几何年化；Sharpe 无风险利率 1.5%；区块长度 20 日；Bootstrap 5,000 次；种子 20261124；BH FDR 5%。"
-        "精简版未纳入逐日明细、调仓风险明细、逐期权重明细和原始输入附件；完整复核材料见 results/formal_performance。"
+        "口径：日频净收益；几何年化；Sharpe 无风险利率 1.5%；Sharpe 区块长度 20 个交易日，换手 / 成本区块长度 5 个调仓期；"
+        "Bootstrap 5,000 次；种子 20261204；Holm 校正 5%。精简版未纳入逐日明细、调仓风险明细、逐期权重明细和原始输入附件；完整复核材料见 results/formal_performance。"
     )
     doc.save(DEST / "Stage5_3号绩效分析报告_精简版.docx")
 
@@ -187,9 +206,11 @@ def main() -> int:
 
 ## 结论
 
-A–D 四组绩效高度接近；配对 Sharpe 差异未检出统计显著差异。四组权重每期均有差异，平均 L1 为 1.34%–2.26%，因此不能写成“四组无差异”。样本期内风险平价 Sharpe 最高；D 组在 A–D 中描述性排序第一，但未统计显著优于其他组。
+A–D 四组绩效高度接近；配对 Sharpe 差异未检出统计显著差异。实测 Sharpe 排序为 D 1.0484 > B 1.0453 > A 1.0448 > C 1.0405，D 在 A–D 中描述性第一；样本期内风险平价 Sharpe 最高。四组权重每期均有差异，平均 L1 为 1.34%–2.26%，因此不能写成“四组无差异”。
 
-2016-12-15 国债 ETF 流动性折价解释了 A–D 回撤低点的主要幅度；剔除当日后最大回撤改善，Sharpe 排序不变。限制：30 条逐句数值一致性抽样尚未闭环；反馈机制有效性归 4 号风险分析。
+D 相对 A/B/C 的单边换手和成本金额均更低，配对 Bootstrap 95% 置信区间均低于 0，Holm 校正后 5% 显著；成本金额未换算 bps，分母口径待 5 号确认。
+
+2016-12-15 当日损失约占 A–D 最大回撤的 33.3%–34.3%；其余约 3.05–3.20pp 来自 2016-11-09 起的累计回撤，不能表述为“回撤主要由事件当日构成”。事件日债券期初权重区间为 81.7%–83.8%；剔除当日后最大回撤改善，Sharpe 排序不变。限制：30 条逐句数值一致性抽样尚未闭环；反馈机制有效性归 4 号风险分析。
 
 ## 交付文件
 
@@ -198,9 +219,10 @@ A–D 四组绩效高度接近；配对 Sharpe 差异未检出统计显著差异
 - `03_分市场状态表现.csv`
 - `04_权重分化检验.csv`
 - `05_2016-12-15事件敏感性.csv`
-- 图 1–5：净值、回撤、Bootstrap 置信区间、市场状态、权重 L1 距离
+- `06_换手与成本效率Bootstrap检验.csv`
+- 图 1–7：净值、回撤、Sharpe 置信区间、市场状态、权重 L1 距离、换手效率、成本效率
 
-口径：日频净收益；几何年化；Sharpe 无风险利率 1.5%；区块长度 20 日；Bootstrap 5,000 次；种子 20261124；BH FDR 5%。
+口径：日频净收益；几何年化；Sharpe 无风险利率 1.5%；Sharpe 区块长度 20 个交易日，换手 / 成本区块长度 5 个调仓期；Bootstrap 5,000 次；种子 20261204；Holm 校正 5%。
 """
     (DEST / "Stage5_3号绩效分析报告_精简版.md").write_text(md, encoding="utf-8")
 
