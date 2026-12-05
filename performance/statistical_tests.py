@@ -289,10 +289,22 @@ def holm_adjust(p_values: Sequence[float]) -> list[float]:
 
 
 def _two_sided_p(bootstrap: np.ndarray) -> float:
-    """双侧 Bootstrap p 值：以 0 为原假设中心，保留 +1 连续性校正。"""
-    below = int(np.sum(bootstrap < 0.0))
-    above = int(np.sum(bootstrap > 0.0))
-    return min(1.0, 2.0 * (min(below, above) + 1.0) / (len(bootstrap) + 1.0))
+    """双侧 Bootstrap p 值：以 0 为原假设中心，保留 +1 连续性校正。
+
+    若两组完全相同、所有重抽样差值都为 0，则观测差异和 Bootstrap 分布都落在
+    原假设中心 0，不应由连续性校正推出过小 p 值；此时直接返回 p=1。Bootstrap
+    中为 0 的样本属于方向中性差异，双侧符号检验时同时计入负向和正向尾部计数，
+    避免零值被静默排除后把少量同号样本误判为显著。
+    """
+    values = np.asarray(bootstrap, dtype=float)
+    if values.size == 0:
+        raise ValueError("Bootstrap 差值序列为空，不能计算双侧 p 值")
+    if np.all(values == 0.0):
+        return 1.0
+    zero_count = int(np.sum(values == 0.0))
+    below = int(np.sum(values < 0.0)) + zero_count
+    above = int(np.sum(values > 0.0)) + zero_count
+    return min(1.0, 2.0 * (min(below, above) + 1.0) / (len(values) + 1.0))
 
 
 def bootstrap_sharpe_differences(

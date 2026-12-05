@@ -52,16 +52,16 @@ def test_frozen_comparisons_and_statistics_constants():
 
 def test_bootstrap_identical_strategies_has_zero_diff_and_is_deterministic():
     grouped = _grouped(_returns())
-    first = st.bootstrap_sharpe_differences(grouped, repeats=20)
-    second = st.bootstrap_sharpe_differences(grouped, repeats=20)
+    first = st.bootstrap_sharpe_differences(grouped, repeats=st.BOOTSTRAP_REPEATS)
+    second = st.bootstrap_sharpe_differences(grouped, repeats=st.BOOTSTRAP_REPEATS)
 
     assert [r.as_dict() for r in first] == [r.as_dict() for r in second]
     for result in first:
         assert result.observed_diff == pytest.approx(0.0, abs=1e-12)
         assert result.ci_low == pytest.approx(0.0, abs=1e-12)
         assert result.ci_high == pytest.approx(0.0, abs=1e-12)
-        assert result.p_value == pytest.approx(2.0 / 21.0)
-        assert result.holm_adjusted_p == pytest.approx(4.0 * 2.0 / 21.0)
+        assert result.p_value == pytest.approx(1.0)
+        assert result.holm_adjusted_p == pytest.approx(1.0)
         assert result.significant_at_5pct is False
         assert result.n_observations == len(grouped["A_no_feedback"])
 
@@ -81,7 +81,8 @@ def _identical_period_grouped(periods: int = 30) -> dict[str, list[dict]]:
 def test_bootstrap_identical_period_strategies_has_zero_diff_and_not_significant():
     grouped = _identical_period_grouped()
     results = st.bootstrap_period_differences(
-        grouped, metric_field="turnover", metric_label="单边换手", repeats=20,
+        grouped, metric_field="turnover", metric_label="单边换手",
+        repeats=st.BOOTSTRAP_REPEATS,
     )
 
     assert len(results) == 3
@@ -89,8 +90,8 @@ def test_bootstrap_identical_period_strategies_has_zero_diff_and_not_significant
         assert result.observed_mean_diff == pytest.approx(0.0, abs=1e-12)
         assert result.ci_low == pytest.approx(0.0, abs=1e-12)
         assert result.ci_high == pytest.approx(0.0, abs=1e-12)
-        assert result.p_value == pytest.approx(2.0 / 21.0)
-        assert result.holm_adjusted_p == pytest.approx(3.0 * 2.0 / 21.0)
+        assert result.p_value == pytest.approx(1.0)
+        assert result.holm_adjusted_p == pytest.approx(1.0)
         assert result.significant_at_5pct is False
         assert result.n_periods == len(grouped["A_no_feedback"])
 
@@ -107,6 +108,12 @@ def test_aligned_periods_reject_date_mismatch_instead_of_intersection():
     del grouped["B_return_feedback"][-1]
     with pytest.raises(ValueError, match="禁止静默取交集"):
         st.aligned_periods(grouped, list(C.MODEL_KEYS), "turnover")
+
+
+def test_two_sided_p_all_zero_returns_one():
+    assert st._two_sided_p(np.zeros(st.BOOTSTRAP_REPEATS)) == pytest.approx(1.0)
+    mixed = np.r_[np.zeros(2_500), np.ones(2_500)]
+    assert st._two_sided_p(mixed) == pytest.approx(1.0)
 
 
 def test_holm_is_monotone_and_capped():
