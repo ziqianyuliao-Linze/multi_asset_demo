@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="460" font-family="Hiragino Sans GB, PingFang SC, sans-serif">
+<rect width="860" height="460" fill="white"/>
+<text x="40" y="36" font-size="19" fill="#141414">四组平均有效风险分散数（3 为均分）</text>
+<rect x="137.4" y="-1032.7" width="95.2" height="1392.7" fill="#1c52a0"/>
+<text x="137.4" y="-1040.7" font-size="14" fill="#333">278.5%</text>
+<text x="137.4" y="384" font-size="15" fill="#141414">A 组</text>
+<rect x="307.4" y="-1029.9" width="95.2" height="1389.9" fill="#1c52a0"/>
+<text x="307.4" y="-1037.9" font-size="14" fill="#333">278.0%</text>
+<text x="307.4" y="384" font-size="15" fill="#141414">B 组</text>
+<rect x="477.4" y="-1043.5" width="95.2" height="1403.5" fill="#1c52a0"/>
+<text x="477.4" y="-1051.5" font-size="14" fill="#333">280.7%</text>
+<text x="477.4" y="384" font-size="15" fill="#141414">C 组</text>
+<rect x="647.4" y="-1071.9" width="95.2" height="1431.9" fill="#1c52a0"/>
+<text x="647.4" y="-1079.9" font-size="14" fill="#333">286.4%</text>
+<text x="647.4" y="384" font-size="15" fill="#141414">D 组</text>
+<line x1="100" y1="360" x2="780" y2="360" stroke="#3c3c3c" stroke-width="2"/>
+</svg>

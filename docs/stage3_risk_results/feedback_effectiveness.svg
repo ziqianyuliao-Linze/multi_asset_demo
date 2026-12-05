@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="520" viewBox="0 0 1100 520" font-family="Hiragino Sans GB, PingFang SC, sans-serif">
+<rect width="1100" height="520" fill="white"/>
+<text x="40" y="40" font-size="24" fill="#141414">四组风险结构对比（越低越好）</text>
+<rect x="123.8" y="428.0" width="45.0" height="2.0" fill="#c6581c"/>
+<text x="123.8" y="422.0" font-size="13" fill="#505050">0.3%</text>
+<rect x="175.5" y="302.1" width="45.0" height="127.9" fill="#1c52a0"/>
+<text x="175.5" y="296.1" font-size="13" fill="#505050">40.0%</text>
+<rect x="227.2" y="173.9" width="45.0" height="256.1" fill="#b08e28"/>
+<text x="227.2" y="167.9" font-size="13" fill="#505050">80.0%</text>
+<text x="123.8" y="456" font-size="18" fill="#141414">A 组</text>
+<rect x="348.8" y="428.0" width="45.0" height="2.0" fill="#c6581c"/>
+<text x="348.8" y="422.0" font-size="13" fill="#505050">0.3%</text>
+<rect x="400.5" y="302.1" width="45.0" height="127.9" fill="#1c52a0"/>
+<text x="400.5" y="296.1" font-size="13" fill="#505050">40.0%</text>
+<rect x="452.2" y="169.6" width="45.0" height="260.4" fill="#b08e28"/>
+<text x="452.2" y="163.6" font-size="13" fill="#505050">81.4%</text>
+<text x="348.8" y="456" font-size="18" fill="#141414">B 组</text>
+<rect x="573.8" y="428.0" width="45.0" height="2.0" fill="#c6581c"/>
+<text x="573.8" y="422.0" font-size="13" fill="#505050">0.3%</text>
+<rect x="625.5" y="270.3" width="45.0" height="159.7" fill="#1c52a0"/>
+<text x="625.5" y="264.3" font-size="13" fill="#505050">49.9%</text>
+<rect x="677.2" y="160.5" width="45.0" height="269.5" fill="#b08e28"/>
+<text x="677.2" y="154.5" font-size="13" fill="#505050">84.2%</text>
+<text x="573.8" y="456" font-size="18" fill="#141414">C 组</text>
+<rect x="798.8" y="428.0" width="45.0" height="2.0" fill="#c6581c"/>
+<text x="798.8" y="422.0" font-size="13" fill="#505050">0.3%</text>
+<rect x="850.5" y="254.4" width="45.0" height="175.6" fill="#1c52a0"/>
+<text x="850.5" y="248.4" font-size="13" fill="#505050">54.9%</text>
+<rect x="902.2" y="157.2" width="45.0" height="272.8" fill="#b08e28"/>
+<text x="902.2" y="151.2" font-size="13" fill="#505050">85.2%</text>
+<text x="798.8" y="456" font-size="18" fill="#141414">D 组</text>
+<line x1="90" y1="430" x2="990" y2="430" stroke="#3c3c3c" stroke-width="2"/>
+<rect x="90" y="60" width="14" height="14" fill="#c6581c"/>
+<text x="110" y="73" font-size="15" fill="#3c3c3c">平均预算偏差</text>
+<rect x="290" y="60" width="14" height="14" fill="#1c52a0"/>
+<text x="310" y="73" font-size="15" fill="#3c3c3c">平均最大风险贡献</text>
+<rect x="490" y="60" width="14" height="14" fill="#b08e28"/>
+<text x="510" y="73" font-size="15" fill="#3c3c3c">平均最大资金权重</text>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="460" font-family="Hiragino Sans GB, PingFang SC, sans-serif">
+<rect width="860" height="460" fill="white"/>
+<text x="40" y="36" font-size="19" fill="#141414">四组平均最大风险贡献</text>
+<rect x="137.4" y="142.5" width="95.2" height="217.5" fill="#1c52a0"/>
+<text x="137.4" y="134.5" font-size="14" fill="#333">43.5%</text>
+<text x="137.4" y="384" font-size="15" fill="#141414">A 组</text>
+<rect x="307.4" y="142.0" width="95.2" height="218.0" fill="#1c52a0"/>
+<text x="307.4" y="134.0" font-size="14" fill="#333">43.6%</text>
+<text x="307.4" y="384" font-size="15" fill="#141414">B 组</text>
+<rect x="477.4" y="146.4" width="95.2" height="213.6" fill="#1c52a0"/>
+<text x="477.4" y="138.4" font-size="14" fill="#333">42.7%</text>
+<text x="477.4" y="384" font-size="15" fill="#141414">C 组</text>
+<rect x="647.4" y="156.9" width="95.2" height="203.1" fill="#1c52a0"/>
+<text x="647.4" y="148.9" font-size="14" fill="#333">40.6%</text>
+<text x="647.4" y="384" font-size="15" fill="#141414">D 组</text>
+<line x1="100" y1="360" x2="780" y2="360" stroke="#3c3c3c" stroke-width="2"/>
+</svg>
