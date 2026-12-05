@@ -14,7 +14,8 @@
   * ``cvar_95_full_sample``：全样本口径，按实际样本数量 n 取 5% 尾部，尾部厚度
     k = 0.05n；不足一笔时取最劣一笔，完整尾部笔数全额计入、剩余小数笔按权重计入，
     再除以 k；该指标只用于正式样本尾部对比，不替代反馈窗口 CVaR。
-- 换手率：单边 Σ|TradeAmount| / (2V⁻)，年化换手 = 累计换手 × 250 / 天数；
+- 换手率：单边 Σ|TradeAmount| / (2V⁻)；公共冻结年化换手 = 累计换手 × 250 / 交易日数；
+  调仓期月频年化换手仅作为补充指标 = 累计换手 × 12 / 调仓期数，不替代公共口径；
 - 最大回撤、Calmar、月度胜率均在归一净值序列上计算。
 
 本模块不读 xlsx、不调优化器，只做表上计算；任何策略只要按
@@ -199,7 +200,8 @@ def compute_metrics(rows: list[dict], start: str = C.EVAL_START,
         "cvar_full_tail_count": cvar_full["tail_count"],
         "monthly_win_rate": win_rate,
         "total_cost": total_cost, "total_turnover": total_turnover,
-        "annual_turnover": total_turnover * C.TRADING_DAYS / n,
+        "annual_turnover": total_turnover * C.TRADING_DAYS / n if n else 0.0,
+        "annual_turnover_by_rebalance": total_turnover * 12 / rebalances if rebalances else 0.0,
         "rebalances": rebalances,
         "final_weight_510300": final_w["510300"],
         "final_weight_511010": final_w["511010"],

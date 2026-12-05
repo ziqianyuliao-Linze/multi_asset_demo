@@ -26,6 +26,8 @@
     nav_comparison.png                    累计净值对比图
     drawdown_comparison.png               回撤对比图
     metrics_comparison.png                核心绩效指标对比图
+    significance/                         Sharpe、换手与成本配对 Bootstrap 检验结果和图
+    supplement/                           目标权重分化与 2016-12-15 事件敏感性复核
     run_log.json                          运行记录与口径参数
 
 正式模型结果出来后：把 5 号 daily_portfolio.csv / rebalance_risk.csv 放到
@@ -46,8 +48,10 @@ if __package__ in (None, ""):
 
 from data_processing.data_interface import month_end_signal_dates  # noqa: E402
 
-from performance import contract as C  # noqa: E402
-from performance import loader, metrics, objective_label, plotting, validation  # noqa: E402
+from performance import (  # noqa: E402
+    analysis_prep, contract as C, formal_supplement,
+    loader, metrics, objective_label, plotting, validation,
+)
 
 # 模拟模型策略参数（仅 synthetic_mock 测试用；正式结果接入后不生效）
 MOCK_CONFIG = {
@@ -195,6 +199,22 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
     plotting.plot_drawdown(series, out_dir / "drawdown_comparison.png", mode=mode)
     plotting.plot_metrics_bar(metric_list, out_dir / "metrics_comparison.png", mode=mode)
 
+    daily_all = out_dir / "daily_portfolio_all.csv"
+    rebalance_all = out_dir / "rebalance_risk_all.csv"
+    model_rebalance_ready = all(key in rebalance_grouped for key in C.MODEL_KEYS)
+    analysis_prep.run_preparation(
+        daily_all,
+        out_dir / "significance_state",
+        mode=mode,
+        rebalance_csv=rebalance_all if model_rebalance_ready else None,
+    )
+    formal_supplement.run_supplement(
+        daily_all,
+        out_dir / "supplement",
+        rebalance_csv=rebalance_all if model_rebalance_ready else None,
+        mode=mode,
+    )
+
     log = {
         "started_at": datetime.now().isoformat(timespec="seconds"),
         "mode": mode,
@@ -214,7 +234,9 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
                                        "max_drawdown": m["max_drawdown"], "calmar": m["calmar"],
                                        "cvar_95_recent250": m["cvar_95_recent250"],
                                        "cvar_95_full_sample": m["cvar_95_full_sample"],
-                                       "annual_turnover": m["annual_turnover"]}
+                                       "annual_turnover": m["annual_turnover"],
+                                       "annual_turnover_by_rebalance":
+                                           m["annual_turnover_by_rebalance"]}
                        for m in metric_list},
         "label_rule": objective_label.RULE_VERSION,
         "label_counts": summary["label_counts"],

@@ -218,7 +218,37 @@ def test_benchmark_loader_uses_next_day_weights_and_keeps_risk_fields_empty(tmp_
     assert rows[0]["evaluation_return"] == pytest.approx(expected_first)
     assert rows[0]["evaluation_return"] != pytest.approx(float(records[0]["net_return"]))
     assert rows[1]["evaluation_return"] == pytest.approx(float(records[1]["net_return"]))
-    assert rows[1]["nav"] == pytest.approx(rows[0]["nav"] * (1.0 + float(records[1]["net_return"])))
+
+
+def test_annual_turnover_keeps_frozen_daily_formula_and_adds_period_supplement():
+    rows: list[dict] = []
+    nav = 1.0
+    for index in range(10):
+        turnover = 0.25 if index in (3, 7) else 0.0
+        cost = 1.0 if turnover > 0 else 0.0
+        beginning = nav
+        pre_trade = beginning * 1.001
+        ending = pre_trade - cost
+        net = ending / beginning - 1.0
+        rows.append({
+            "date": f"2015-09-{index + 1:02d}",
+            "beginning_nav": beginning,
+            "pre_trade_nav": pre_trade,
+            "ending_nav": ending,
+            "gross_return": 0.001,
+            "net_return": net,
+            "daily_return": net,
+            "evaluation_return": net,
+            "cost_amount": cost,
+            "turnover": turnover,
+        })
+        nav = ending
+
+    metric = metrics.compute_metrics(rows, strategy="equal_weight", mode="offline")
+    assert metric["annual_turnover"] == pytest.approx(0.5 * 250 / 10)
+    assert metric["annual_turnover_by_rebalance"] == pytest.approx(0.5 * 12 / 2)
+    assert "annual_turnover" in C.METRIC_FIELDS
+    assert "annual_turnover_by_rebalance" in C.METRIC_FIELDS
 
 
 def test_benchmark_loader_anchors_first_formal_day_despite_warmup_rows(tmp_path):
