@@ -157,26 +157,58 @@ def _return_value(row: Mapping, strategy: str) -> float:
     raise ValueError(f"策略 {strategy} 缺少 evaluation_return / daily_return / net_return")
 
 
-def aligned_returns(grouped_rows: Mapping[str, Sequence[Mapping]],
-                    required_strategies: Sequence[str]) -> tuple[list[str], dict[str, np.ndarray]]:
-    """按交易日交集对齐所需策略；缺失日期或缺失收益直接报错，不用 0 填充。"""
+def validate_shared_dates(grouped_rows: Mapping[str, Sequence[Mapping]],
+                          required_strategies: Sequence[str], date_field: str,
+                          expected_count: int | None = None,
+                          label: str = "观测") -> None:
+    """校验策略日期集合完全一致；正式模式还校验冻结期数，禁止静默取交集。"""
     missing = [key for key in required_strategies if key not in grouped_rows]
     if missing:
         raise ValueError(f"统计检验缺少策略：{', '.join(missing)}")
+
+    date_sets: list[tuple[str, list[str], set[str]]] = []
+    for strategy in required_strategies:
+        rows = sorted(grouped_rows[strategy], key=lambda row: str(row.get(date_field, "")))
+        dates = [str(row.get(date_field, ""))[:10] for row in rows]
+        if not dates:
+            raise ValueError(f"策略 {strategy} 没有{label}")
+        if len(set(dates)) != len(dates):
+            raise ValueError(f"策略 {strategy} 存在重复{label}")
+        date_sets.append((strategy, dates, set(dates)))
+
+    base_key, base_dates, base_set = date_sets[0]
+    for strategy, dates, dateset in date_sets[1:]:
+        if dateset != base_set:
+            missing_only = sorted(base_set - dateset)[:3]
+            extra_only = sorted(dateset - base_set)[:3]
+            raise ValueError(
+                f"{label}日期集合不一致，禁止静默取交集：{strategy} 与 {base_key} "
+                f"缺失={missing_only}，多出={extra_only}"
+            )
+    if expected_count is not None and len(base_set) != expected_count:
+        raise ValueError(
+            f"正式{label}数量为 {len(base_set)}，与冻结口径 {expected_count} 不符；"
+            "不得通过日期交集静默排除缺失记录"
+        )
+
+
+def aligned_returns(grouped_rows: Mapping[str, Sequence[Mapping]],
+                    required_strategies: Sequence[str],
+                    expected_days: int | None = None) -> tuple[list[str], dict[str, np.ndarray]]:
+    """按共同交易日对齐所需策略；日期不一致、缺失收益或非有限值直接报错。"""
+    validate_shared_dates(grouped_rows, required_strategies, "date", expected_days, "交易日")
 
     date_sets: list[list[str]] = []
     by_date: dict[str, dict[str, float]] = {}
     for strategy in required_strategies:
         rows = sorted(grouped_rows[strategy], key=lambda row: str(row["date"]))
         dates = [str(row["date"])[:10] for row in rows]
-        if len(set(dates)) != len(dates):
-            raise ValueError(f"策略 {strategy} 存在重复交易日")
         date_sets.append(dates)
         by_date[strategy] = {
             str(row["date"])[:10]: _return_value(row, strategy) for row in rows
         }
 
-    dates = sorted(set(date_sets[0]).intersection(*(set(x) for x in date_sets[1:])))
+    dates = sorted(base_set := date_sets[0])
     if len(dates) < 2:
         raise ValueError("对齐后的有效交易日不足两个，不能进行统计检验")
 
@@ -188,20 +220,18 @@ def aligned_returns(grouped_rows: Mapping[str, Sequence[Mapping]],
 
 
 def aligned_periods(grouped_rows: Mapping[str, Sequence[Mapping]],
-                    required_strategies: Sequence[str], metric_field: str
+                    required_strategies: Sequence[str], metric_field: str,
+                    expected_periods: int | None = None
                     ) -> tuple[list[str], dict[str, np.ndarray]]:
-    """按信号日交集对齐调仓期指标；缺失或非有限值直接报错。"""
-    missing = [key for key in required_strategies if key not in grouped_rows]
-    if missing:
-        raise ValueError(f"交易效率检验缺少策略：{', '.join(missing)}")
+    """按共同信号日对齐调仓期指标；日期不一致、缺失或非有限值直接报错。"""
+    validate_shared_dates(grouped_rows, required_strategies, "signal_date",
+                          expected_periods, "调仓期")
 
     date_sets: list[list[str]] = []
     by_date: dict[str, dict[str, float]] = {}
     for strategy in required_strategies:
         ordered = sorted(grouped_rows[strategy], key=lambda row: str(row.get("signal_date", "")))
         dates = [str(row.get("signal_date", ""))[:10] for row in ordered]
-        if len(dates) != len(set(dates)):
-            raise ValueError(f"策略 {strategy} 存在重复信号日")
         date_sets.append(dates)
         metric_by_date: dict[str, float] = {}
         for row in ordered:
@@ -215,7 +245,7 @@ def aligned_periods(grouped_rows: Mapping[str, Sequence[Mapping]],
             metric_by_date[date] = number
         by_date[strategy] = metric_by_date
 
-    dates = sorted(set(date_sets[0]).intersection(*(set(x) for x in date_sets[1:])))
+    dates = sorted(date_sets[0])
     if len(dates) < 2:
         raise ValueError("对齐后的有效调仓期不足两个，不能进行交易效率检验")
     out = {strategy: np.asarray([by_date[strategy][date] for date in dates], dtype=float)
@@ -272,10 +302,11 @@ def bootstrap_sharpe_differences(
     repeats: int = BOOTSTRAP_REPEATS,
     seed: int = BOOTSTRAP_SEED,
     rf_annual: float = C.RISK_FREE_ANNUAL,
+    expected_days: int | None = None,
 ) -> list[ComparisonResult]:
     """对预设 A—D 比较做配对移动区块 Bootstrap，并输出 Holm 校正后的 p 值。"""
     required = sorted({b for _, b, _ in comparisons} | {a for _, _, a in comparisons})
-    dates, returns = aligned_returns(grouped_rows, required)
+    dates, returns = aligned_returns(grouped_rows, required, expected_days=expected_days)
     rng = np.random.default_rng(seed)
     resamples = _resampled_indices(len(dates), block_length, repeats, rng)
 
@@ -334,10 +365,12 @@ def bootstrap_period_differences(
     block_length: int = PERIOD_BLOCK_LENGTH,
     repeats: int = BOOTSTRAP_REPEATS,
     seed: int = BOOTSTRAP_SEED,
+    expected_periods: int | None = None,
 ) -> list[PeriodComparisonResult]:
     """对调仓期配对指标（换手 / 成本）做移动区块 Bootstrap。"""
     required = sorted({b for _, b, _ in comparisons} | {a for _, _, a in comparisons})
-    dates, metrics = aligned_periods(grouped_rows, required, metric_field)
+    dates, metrics = aligned_periods(grouped_rows, required, metric_field,
+                                    expected_periods=expected_periods)
     rng = np.random.default_rng(seed)
     resamples = _resampled_indices(len(dates), block_length, repeats, rng)
 

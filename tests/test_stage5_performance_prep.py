@@ -66,6 +66,49 @@ def test_bootstrap_identical_strategies_has_zero_diff_and_is_deterministic():
         assert result.n_observations == len(grouped["A_no_feedback"])
 
 
+def _identical_period_grouped(periods: int = 30) -> dict[str, list[dict]]:
+    dates = [f"2020-01-{index + 1:02d}" for index in range(periods)]
+    return {
+        strategy: [
+            {"signal_date": date, "strategy": strategy, "turnover": 0.10,
+             "cost_amount": 100.0}
+            for date in dates
+        ]
+        for strategy in C.MODEL_KEYS
+    }
+
+
+def test_bootstrap_identical_period_strategies_has_zero_diff_and_not_significant():
+    grouped = _identical_period_grouped()
+    results = st.bootstrap_period_differences(
+        grouped, metric_field="turnover", metric_label="单边换手", repeats=20,
+    )
+
+    assert len(results) == 3
+    for result in results:
+        assert result.observed_mean_diff == pytest.approx(0.0, abs=1e-12)
+        assert result.ci_low == pytest.approx(0.0, abs=1e-12)
+        assert result.ci_high == pytest.approx(0.0, abs=1e-12)
+        assert result.p_value == pytest.approx(2.0 / 21.0)
+        assert result.holm_adjusted_p == pytest.approx(3.0 * 2.0 / 21.0)
+        assert result.significant_at_5pct is False
+        assert result.n_periods == len(grouped["A_no_feedback"])
+
+
+def test_aligned_returns_reject_date_mismatch_instead_of_intersection():
+    grouped = _grouped(_returns())
+    del grouped["A_no_feedback"][-1]
+    with pytest.raises(ValueError, match="禁止静默取交集"):
+        st.aligned_returns(grouped, list(C.MODEL_KEYS))
+
+
+def test_aligned_periods_reject_date_mismatch_instead_of_intersection():
+    grouped = _identical_period_grouped()
+    del grouped["B_return_feedback"][-1]
+    with pytest.raises(ValueError, match="禁止静默取交集"):
+        st.aligned_periods(grouped, list(C.MODEL_KEYS), "turnover")
+
+
 def test_holm_is_monotone_and_capped():
     adjusted = st.holm_adjust([0.20, 0.01, 0.03, 0.05])
     assert adjusted == pytest.approx([0.20, 0.04, 0.09, 0.10], abs=1e-12)
@@ -160,3 +203,11 @@ def test_run_preparation_writes_offline_tables_and_charts(tmp_path: Path):
     assert len(efficiency) == 6
     assert {row["metric_field"] for row in efficiency} == {"turnover", "cost_amount"}
     assert {row["comparison_id"] for row in efficiency} == {"D-A", "D-B", "D-C"}
+
+
+def test_formal_prep_rejects_non_frozen_trading_day_count(tmp_path: Path):
+    daily = _write_daily(tmp_path, _returns(30))
+    with pytest.raises(ValueError, match="2724"):
+        analysis_prep.run_preparation(
+            daily, tmp_path / "formal_out", mode=C.MODE_FORMAL, repeats=5,
+        )

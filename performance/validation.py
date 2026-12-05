@@ -125,6 +125,11 @@ def validate_grouped(grouped: dict[str, list[dict]], mode: str = C.MODE_FORMAL) 
         if not rows:
             errors.append(f"{key}：结果表为空")
             continue
+        if mode == C.MODE_FORMAL and len(rows) != C.FORMAL_TRADING_DAYS:
+            errors.append(
+                f"{key}：正式交易日数为 {len(rows)}，与冻结口径 "
+                f"{C.FORMAL_TRADING_DAYS} 不符；不得通过日期交集静默排除缺失记录"
+            )
         _check_row(rows, key, errors)
 
     calendars: dict[str, list[str]] = {}
@@ -189,6 +194,11 @@ def validate_rebalance_tables(rebalance_grouped: dict[str, list[dict]],
         duplicates = [d for d, n in Counter(dates).items() if n > 1]
         if duplicates:
             errors.append(f"{key}：调仓信号日重复 {duplicates[:3]}")
+        if len(rows) != C.EVAL_REBALANCES:
+            errors.append(
+                f"{key}：调仓期数为 {len(rows)}，与冻结口径 "
+                f"{C.EVAL_REBALANCES} 不符；不得通过信号日交集静默排除缺失记录"
+            )
         if dates != expected_signals:
             errors.append(
                 f"{key}：调仓信号日与冻结 135 期不一致，"

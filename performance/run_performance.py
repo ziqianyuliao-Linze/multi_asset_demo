@@ -234,7 +234,9 @@ def run(backtest_dir="results/baseline", daily_dir=None, out_dir="results/perfor
                                        "max_drawdown": m["max_drawdown"], "calmar": m["calmar"],
                                        "cvar_95_recent250": m["cvar_95_recent250"],
                                        "cvar_95_full_sample": m["cvar_95_full_sample"],
-                                       "annual_turnover": m["annual_turnover"]}
+                                       "annual_turnover": m["annual_turnover"],
+                                       "annual_turnover_by_rebalance":
+                                           m["annual_turnover_by_rebalance"]}
                        for m in metric_list},
         "label_rule": objective_label.RULE_VERSION,
         "label_counts": summary["label_counts"],

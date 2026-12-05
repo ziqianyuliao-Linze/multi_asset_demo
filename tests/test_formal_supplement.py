@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from performance import formal_supplement
 
@@ -110,3 +111,7 @@ def test_supplement_writes_event_and_weight_divergence_outputs(tmp_path: Path):
     with (out / "weight_divergence_summary.csv").open(encoding="utf-8-sig") as stream:
         weights = list(csv.DictReader(stream))
     assert len(weights) == 6
+    for row in weights:
+        for threshold_pct in (1, 2, 5):
+            assert row[f"l1_below_{threshold_pct}pct_count"] == "1"
+            assert float(row[f"l1_below_{threshold_pct}pct_share"]) == pytest.approx(1.0)

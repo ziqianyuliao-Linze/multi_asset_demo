@@ -123,6 +123,7 @@ def main() -> int:
     perf_rows = [[
         r["label"], pct(r["annual_return"]), pct(r["annual_vol"]), num(r["sharpe"]),
         pct(r["max_drawdown"]), pct(r["annual_turnover"]),
+        pct(r["annual_turnover_by_rebalance"]),
     ] for r in performance]
     boot_rows = [[
         r["comparison_id"], num(r["observed_sharpe_diff"]),
@@ -138,6 +139,8 @@ def main() -> int:
     weight_rows = [[
         r["pair"], pct(r["mean_l1"], 3), pct(r["max_l1"], 3), r["max_l1_date"],
         pct(r["near_identical_share"], 2),
+        pct(r["l1_below_1pct_share"], 2), pct(r["l1_below_2pct_share"], 2),
+        pct(r["l1_below_5pct_share"], 2),
     ] for r in weight]
     model_strategies = {"A_no_feedback", "B_return_feedback", "C_risk_feedback", "D_attribution_feedback"}
     state_rows = [[
@@ -170,7 +173,8 @@ def main() -> int:
     )
 
     doc.add_heading("关键绩效", level=1)
-    add_table(doc, ["策略", "年化收益", "年化波动", "Sharpe", "最大回撤", "年化换手"], perf_rows)
+    add_table(doc, ["策略", "年化收益", "年化波动", "Sharpe", "最大回撤",
+                    "冻结年化换手", "调仓期年化换手(补充)"], perf_rows)
     doc.add_picture(str(DEST / charts[0][1]), width=Cm(13.5))
     caption(doc, charts[0][2])
     doc.add_picture(str(DEST / charts[1][1]), width=Cm(13.5))
@@ -185,7 +189,8 @@ def main() -> int:
     caption(doc, charts[5][2])
     doc.add_picture(str(DEST / charts[6][1]), width=Cm(13.5))
     caption(doc, charts[6][2])
-    add_table(doc, ["配对", "平均 L1", "最大 L1", "最大 L1 日期", "近似相同占比"], weight_rows)
+    add_table(doc, ["配对", "平均 L1", "最大 L1", "最大 L1 日期", "数值相同占比",
+                    "L1<1%占比", "L1<2%占比", "L1<5%占比"], weight_rows)
     doc.add_picture(str(DEST / charts[4][1]), width=Cm(13.5))
     caption(doc, charts[4][2])
 

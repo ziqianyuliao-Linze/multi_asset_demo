@@ -140,7 +140,8 @@ def main() -> int:
     perf_rows = [[
         r["label"], r["group"], pct(r["annual_return"]), pct(r["annual_vol"]),
         num(r["sharpe"]), pct(r["max_drawdown"]), num(r["calmar"]),
-        pct(r["monthly_win_rate"]), pct(r["annual_turnover"]), f"{fnum(r['total_cost']):.2f}",
+        pct(r["monthly_win_rate"]), pct(r["annual_turnover"]),
+        pct(r["annual_turnover_by_rebalance"]), f"{fnum(r['total_cost']):.2f}",
     ] for r in performance]
     boot_rows = [[
         r["comparison_id"], num(r["sharpe_a"]), num(r["sharpe_b"]),
@@ -156,6 +157,8 @@ def main() -> int:
     weight_rows = [[
         r["pair"], r["signal_count"], pct(r["mean_l1"], 3), pct(r["median_l1"], 3),
         pct(r["max_l1"], 3), r["max_l1_date"], pct(r["near_identical_share"], 2),
+        pct(r["l1_below_1pct_share"], 2), pct(r["l1_below_2pct_share"], 2),
+        pct(r["l1_below_5pct_share"], 2),
     ] for r in weight]
     event_rows = [[
         r["label"], pct(r["event_net_return"]), num(r["original_sharpe"]),
@@ -226,7 +229,7 @@ def main() -> int:
         "大白话：年化收益看组合一年大约涨多少，波动看净值上下摆动幅度，Sharpe 看承担每单位波动换来的超额收益，最大回撤看从高点跌到低点最多亏多少。"
         "下表同时报告收益和风险两端，避免只看收益排序。"
     )
-    add_table(doc, ["策略", "组别", "年化收益", "年化波动", "Sharpe", "最大回撤", "Calmar", "月度胜率", "年化换手", "总成本"], perf_rows)
+    add_table(doc, ["策略", "组别", "年化收益", "年化波动", "Sharpe", "最大回撤", "Calmar", "月度胜率", "冻结年化换手", "调仓期年化换手(补充)", "总成本"], perf_rows)
     add_caption(doc, "数据来源：results/formal_performance/performance_comparison.csv；口径：2015-09-01 至 2026-11-20，净收益扣费后计算。")
     for _, name, caption in charts[:3]:
         doc.add_picture(str(DEST / name), width=Cm(14))
@@ -249,10 +252,12 @@ def main() -> int:
     doc.add_picture(str(DEST / charts[7][1]), width=Cm(14))
     add_caption(doc, charts[7][2])
     doc.add_paragraph(
-        "权重分化（Weight Divergence）按 4 号建议使用目标权重 target_*，L1 = Σ|w_X − w_Y|，不除以 2；“近似相同”阈值为 1e-6。"
+        "权重分化（Weight Divergence）按 4 号建议使用目标权重 target_*，L1 = Σ|w_X − w_Y|，不除以 2；“数值相同”阈值为 1e-6，"
+        "并补充 L1 低于 1%、2%、5% 的期数占比作为描述性相近口径。"
         "结果显示 A–D 每期都存在可测量的权重差异，但平均 L1 不高，说明四组决策不是完全复制，只是差异幅度在样本期内没有转化为统计上可检出的 Sharpe 优势。"
     )
-    add_table(doc, ["配对", "信号期数", "平均 L1", "中位 L1", "最大 L1", "最大 L1 日期", "近似相同占比"], weight_rows)
+    add_table(doc, ["配对", "信号期数", "平均 L1", "中位 L1", "最大 L1", "最大 L1 日期", "数值相同占比",
+                    "L1<1%占比", "L1<2%占比", "L1<5%占比"], weight_rows)
     add_caption(doc, "数据来源：results/formal_performance/supplement/weight_divergence_summary.csv；权重字段为调仓目标权重。")
     doc.add_picture(str(DEST / charts[5][1]), width=Cm(14))
     add_caption(doc, charts[5][2])

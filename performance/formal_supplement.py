@@ -3,7 +3,7 @@
 本模块只消费 5 号交付的统一逐日表与调仓风险表，不调用 API，不修改冻结参数。
 
 权重口径：目标权重 ``target_*`` 的两两 L1 距离，``Σ|w_X − w_Y|``，不除以 2；
-“近似相同”阈值采用 1e-6。
+“数值相同”阈值采用 1e-6，并补充 L1 低于 1%、2%、5% 的期数占比作为描述性相近口径。
 
 事件口径：将事件日评价 / 净 / 日收益置为 0 后重算指标；主口径仍保留事件日。
 事件日收益只解释 MDD 的一部分，模块同时输出回撤峰值 / 谷底日期、事件日损失占
@@ -29,6 +29,7 @@ from performance import loader, metrics  # noqa: E402
 
 EVENT_DATE = "2016-12-15"
 WEIGHT_EQUALITY_TOL = 1e-6
+WEIGHT_NEARNESS_THRESHOLDS = (0.01, 0.02, 0.05)
 
 plt.rcParams["font.sans-serif"] = [
     "Microsoft YaHei", "SimHei", "Arial Unicode MS", "DejaVu Sans"
@@ -64,6 +65,7 @@ def weight_divergence(rebalance_rows: Mapping[str, list[dict]]) -> tuple[list[di
         l1_values: list[float] = []
         euclid_values: list[float] = []
         equal_count = 0
+        below_counts = {threshold: 0 for threshold in WEIGHT_NEARNESS_THRESHOLDS}
         max_date = ""
         max_l1 = float("-inf")
 
@@ -76,6 +78,8 @@ def weight_divergence(rebalance_rows: Mapping[str, list[dict]]) -> tuple[list[di
             ))
             equal = l1 < WEIGHT_EQUALITY_TOL
             equal_count += int(equal)
+            for threshold in WEIGHT_NEARNESS_THRESHOLDS:
+                below_counts[threshold] += int(l1 < threshold)
             l1_values.append(l1)
             euclid_values.append(euclid)
             if l1 > max_l1:
@@ -103,6 +107,15 @@ def weight_divergence(rebalance_rows: Mapping[str, list[dict]]) -> tuple[list[di
             "near_identical_count": equal_count,
             "near_identical_share": equal_count / len(dates),
             "equality_tolerance": WEIGHT_EQUALITY_TOL,
+            **{
+                f"l1_below_{int(threshold * 100)}pct_count": below_counts[threshold]
+                for threshold in WEIGHT_NEARNESS_THRESHOLDS
+            },
+            **{
+                f"l1_below_{int(threshold * 100)}pct_share":
+                below_counts[threshold] / len(dates)
+                for threshold in WEIGHT_NEARNESS_THRESHOLDS
+            },
         })
 
     return summary, panel
@@ -264,6 +277,7 @@ def run_supplement(daily_csv: str | Path, out_dir: str | Path,
         "mode": mode,
         "event_date": EVENT_DATE,
         "weight_equality_tolerance": WEIGHT_EQUALITY_TOL,
+        "weight_nearness_thresholds": list(WEIGHT_NEARNESS_THRESHOLDS),
         "weight_distance_basis": "target_* weights; L1 = Σ|w_X − w_Y|, not divided by 2",
         "sensitivity_rule": "Set event-day evaluation/net/daily return to zero; main results retain the event day.",
         "event_bond_weight_begin_min": float(min(bond_weights)) if bond_weights else None,

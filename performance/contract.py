@@ -22,6 +22,7 @@ EVAL_END = "2026-11-20"
 EVAL_FIRST_SIGNAL = "2015-08-31"
 EVAL_LAST_SIGNAL = "2026-10-30"
 EVAL_REBALANCES = 135                # 月度调仓次数
+FORMAL_TRADING_DAYS = 2724           # 正式评价区间实际交易日数（2015-09-01 至 2026-11-20）
 
 TRADING_DAYS = 250                   # 年化交易日（与 backtest_engine.ledger 一致）
 RISK_FREE_ANNUAL = 0.015             # 夏普使用的年化无风险利率
@@ -133,7 +134,7 @@ METRIC_FIELDS = (
     "cvar_recent_days", "cvar_recent_tail_count",
     "cvar_full_days", "cvar_full_tail_count",
     "monthly_win_rate", "total_cost", "total_turnover",
-    "annual_turnover", "rebalances",
+    "annual_turnover", "annual_turnover_by_rebalance", "rebalances",
     *("final_weight_" + c for c in ASSET_CODES),
 )
 

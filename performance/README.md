@@ -28,8 +28,8 @@
 | 文件 | 作用 |
 | --- | --- |
 | `contract.py` | 七策略注册表、统一结果表字段、口径常量；风险预算 `budget`、风险贡献 `rc`、预算偏差 `dev` 与资金权重 `w` 分列 |
-| `metrics.py` | 统一绩效计算：年化收益/波动、夏普、最大回撤、Calmar、两套 CVaR95、换手、月度胜率 |
-| `validation.py` | Formal 数据完整性校验：日期、日历、重复、缺失、净值-收益一致性 |
+| `metrics.py` | 统一绩效计算：年化收益/波动、夏普、最大回撤、Calmar、两套 CVaR95、冻结口径年化换手、调仓期年化换手补充指标、月度胜率 |
+| `validation.py` | Formal 数据完整性校验：2724 交易日 / 135 调仓期、日期日历、重复、缺失、净值-收益一致性 |
 | `objective_label.py` | 3 号独立客观分类 `market_state_label`；规则 `objective-rules-v1`，同一信号日七策略一致，**不进入模型输入** |
 | `loader.py` | 基准账本 / 5 号 CSV 对齐成同一行结构；缺正式模型结果时用标注 synthetic 的模拟曲线打通流水线 |
 | `plotting.py` | 累计净值图、回撤图、核心指标对比柱状图；Mock/Formal 标题显式区分 |

@@ -129,15 +129,16 @@ def plot_state_performance(rows: Sequence[dict], path: Path,
     plt.close(fig)
 
 
-def _efficiency_results(grouped_periods: dict[str, list[dict]], repeats: int
-                       ) -> list[st.PeriodComparisonResult]:
+def _efficiency_results(grouped_periods: dict[str, list[dict]], repeats: int,
+                        expected_periods: int | None = None
+                        ) -> list[st.PeriodComparisonResult]:
     turnover = st.bootstrap_period_differences(
         grouped_periods, metric_field="turnover", metric_label="单边换手",
-        repeats=repeats,
+        repeats=repeats, expected_periods=expected_periods,
     )
     cost = st.bootstrap_period_differences(
         grouped_periods, metric_field="cost_amount", metric_label="交易成本金额",
-        repeats=repeats,
+        repeats=repeats, expected_periods=expected_periods,
     )
     return turnover + cost
 
@@ -152,7 +153,11 @@ def run_preparation(daily_csv: str | Path, out_dir: str | Path,
     out_dir.mkdir(parents=True, exist_ok=True)
 
     grouped = loader.read_daily_portfolio(daily_csv)
-    results = st.bootstrap_sharpe_differences(grouped, repeats=repeats)
+    expected_days = C.FORMAL_TRADING_DAYS if mode == C.MODE_FORMAL else None
+    expected_periods = C.EVAL_REBALANCES if mode == C.MODE_FORMAL else None
+    results = st.bootstrap_sharpe_differences(
+        grouped, repeats=repeats, expected_days=expected_days
+    )
     result_rows = [r.as_dict() for r in results]
     result_fields = list(result_rows[0].keys()) if result_rows else [
         "comparison_id", "strategy_b", "strategy_a"
@@ -173,7 +178,7 @@ def run_preparation(daily_csv: str | Path, out_dir: str | Path,
     rebalance_path = Path(rebalance_csv).resolve() if rebalance_csv else None
     if rebalance_path is not None:
         grouped_periods = loader.read_rebalance_risk(rebalance_path)
-        efficiency = _efficiency_results(grouped_periods, repeats)
+        efficiency = _efficiency_results(grouped_periods, repeats, expected_periods)
         efficiency_rows = [row.as_dict() for row in efficiency]
         efficiency_by_metric = {
             metric: [row for row in efficiency if row.metric_field == metric]
@@ -243,6 +248,8 @@ def run_preparation(daily_csv: str | Path, out_dir: str | Path,
             ],
             "risk_free_annual": C.RISK_FREE_ANNUAL,
             "trading_days": C.TRADING_DAYS,
+            "formal_expected_trading_days": C.FORMAL_TRADING_DAYS,
+            "formal_expected_rebalances": C.EVAL_REBALANCES,
         },
         "state_analysis": {
             "horizon_trading_days": horizon,
