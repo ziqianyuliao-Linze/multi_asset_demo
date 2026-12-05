@@ -73,7 +73,7 @@ DEEPSEEK_API_KEY=... .venv/bin/python -m stage4.run_batch \
   --mode live --allow-live-api --start ... --end ...
 ```
 
-`llm_decision/client.py` 的 DeepSeek 模型配置未改动。Live 模式下 provider 异常会直接失败而不是 fallback，避免把真实 API 故障静默混入结果。
+`llm_decision/client.py` 的请求参数从 `config/llm_params.json` 读取（`temperature=0.1`、`max_tokens=4096`、关闭思考模式）；该文件当前标注 `PENDING_PRE_EXPERIMENT`，待 36 次预实验确认模型标识与思考模式行为后再冻结。Live 模式下 provider 异常会直接失败而不是 fallback，避免把真实 API 故障静默混入结果。
 
 ## 4. 输出
 

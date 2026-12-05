@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import platform
 import subprocess
 import time
@@ -463,6 +464,15 @@ def run_batch(
         }
         atomic_write_json(run_dir / "state.json", state)
         write_run_log([], run_dir / "run_log.jsonl")
+
+    if config["mode"] != OFFLINE_MODE:
+        # Every live run owns its budget ledger and API audit log.  Explicit
+        # environment overrides still win, so operators can point both at a
+        # shared location deliberately.
+        os.environ.setdefault(
+            "STAGE5_BUDGET_LEDGER", str(run_dir / "budget_ledger.json")
+        )
+        os.environ.setdefault("STAGE5_API_AUDIT", str(run_dir / "api_audit.jsonl"))
 
     # Write the frozen run config before any decision, so an interrupted run is
     # still self-describing and auditable.
