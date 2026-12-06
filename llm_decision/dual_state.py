@@ -138,6 +138,28 @@ def prepare_state_context(context: Any, expected_date: str) -> dict:
     return deepcopy(context)
 
 
+def mask_state_context(context: Any, layers=LAYERS) -> dict:
+    """Return a deep copy with omitted layers set to ``missing``.
+
+    Ablation arms use this to withhold the strategic and/or tactical layer while
+    keeping the rest of ``state_context`` byte-identical.  Missing layers carry
+    an empty evidence list, which is exactly what the state validator and the
+    shared prompt template already expect.  The source context is never mutated.
+    """
+
+    unknown = [layer for layer in layers if layer not in LAYERS]
+    if unknown:
+        raise ValueError(f"unknown state layers: {unknown}")
+    out = deepcopy(context)
+    for layer in LAYERS:
+        if layer not in layers:
+            out[layer] = {"status": "missing", "evidence": []}
+    problems = validate_state_context(out, out.get("as_of_date"))
+    if problems:
+        raise ValueError("Invalid masked state_context: " + "; ".join(problems))
+    return out
+
+
 def context_hash(context: Any) -> str:
     """Return a stable SHA-256 hash for reproducible decision logs."""
 

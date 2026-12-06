@@ -26,6 +26,8 @@ from interfaces.data_schema import ASSET_CODES
 SCHEMA_VERSION = "stage4-v1"
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 _DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_GROUPS = ("A", "B", "C", "D")
+_STATE_LAYERS = ("strategic", "tactical")
 
 DEFAULT_CONFIG = {
     "version": SCHEMA_VERSION,
@@ -64,6 +66,88 @@ DEFAULT_CONFIG = {
         "checkpoint_every_group": True,
     },
 }
+
+
+def _validate_ablation(config):
+    """Validate the optional ablation block in place.
+
+    The block is deliberately kept outside :func:`canonical_config`, so adding
+    it never changes ``config_hash`` and D still hashes to the formal-run value.
+    """
+
+    block = config.get("ablation")
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        raise ValueError("ablation must be a JSON object")
+    enabled = block.get("enabled")
+    if not isinstance(enabled, bool):
+        raise ValueError("ablation.enabled must be a boolean")
+    if not enabled:
+        return block
+
+    arms = block.get("arms")
+    if not isinstance(arms, dict) or not arms:
+        raise ValueError("ablation.arms must be a non-empty mapping of group -> arm label")
+    for group, arm in arms.items():
+        if group not in _GROUPS:
+            raise ValueError(f"ablation.arms has unknown group: {group!r}")
+        if not isinstance(arm, str) or not arm.strip():
+            raise ValueError(f"ablation.arms[{group!r}] must be a non-empty string")
+    if len(set(arms.values())) != len(arms):
+        raise ValueError("ablation.arms must use unique arm labels")
+
+    layers = block.setdefault("state_layers", {})
+    if not isinstance(layers, dict):
+        raise ValueError("ablation.state_layers must be a JSON object")
+    for group, value in layers.items():
+        if group not in arms:
+            raise ValueError(f"ablation.state_layers has group outside arms: {group!r}")
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f"ablation.state_layers[{group!r}] must be a list")
+        if len(set(value)) != len(value):
+            raise ValueError(f"ablation.state_layers[{group!r}] has duplicates")
+        invalid = [layer for layer in value if layer not in _STATE_LAYERS]
+        if invalid:
+            raise ValueError(
+                f"ablation.state_layers[{group!r}] has unknown layers: {invalid}"
+            )
+        layers[group] = list(value)
+
+    profile = block.get("feedback_profile")
+    if profile is not None and profile not in _GROUPS:
+        raise ValueError("ablation.feedback_profile must be one of A/B/C/D")
+
+    fallback = block.get("fallback_on_error", True)
+    if not isinstance(fallback, bool):
+        raise ValueError("ablation.fallback_on_error must be a boolean")
+    block["fallback_on_error"] = fallback
+    return block
+
+
+def ablation_config(config):
+    """Return a deep copy of the enabled ablation block, else ``None``."""
+
+    block = config.get("ablation")
+    if not isinstance(block, dict) or not block.get("enabled"):
+        return None
+    return deepcopy(block)
+
+
+def ablation_hash(config):
+    """Stable hash of the ablation block, deliberately separate from config_hash."""
+
+    block = ablation_config(config)
+    if block is None:
+        return None
+    payload = json.dumps(
+        block,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _merge(base, override):
@@ -217,6 +301,7 @@ def validate_config(config):
         if not isinstance(output.get(key), bool):
             raise ValueError(f"output.{key} must be a boolean")
 
+    _validate_ablation(config)
     return config
 
 

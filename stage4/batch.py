@@ -36,6 +36,8 @@ from stage3.multiperiod import run_multiperiod
 from .research_risk import compute_research_risk
 
 from .config import (
+    ablation_config,
+    ablation_hash,
     build_run_id,
     config_hash,
     resolve_signal_dates,
@@ -56,6 +58,49 @@ from .reporting import (
 
 
 STATE_VERSION = "stage4-state-v1"
+
+# Environment variables owned by this process.  ``os.environ`` is process-wide,
+# so plain ``setdefault`` would make a second live run in the same process keep
+# writing its budget ledger and API audit into the first run's directory.
+_OWNED_ENV: set[str] = set()
+
+
+def _bind_run_env(name: str, value: str) -> None:
+    """Point a run-scoped environment variable at this run.
+
+    Variables supplied externally before the first run in the process still win;
+    values bound by a previous run in this process are replaced so consecutive
+    runs never share a ledger or audit file.
+    """
+
+    if name in _OWNED_ENV or name not in os.environ:
+        os.environ[name] = str(value)
+        _OWNED_ENV.add(name)
+
+
+def _run_groups(config) -> tuple:
+    """Return the arms this run executes, in canonical A-D order."""
+
+    ablation = ablation_config(config)
+    if ablation is None:
+        return GROUPS
+    return tuple(group for group in GROUPS if group in ablation["arms"])
+
+
+def _ablation_args(config):
+    """Translate the ablation block into ``run_multiperiod`` arguments."""
+
+    ablation = ablation_config(config)
+    if ablation is None:
+        return GROUPS, None, None, False
+    groups = tuple(group for group in GROUPS if group in ablation["arms"])
+    layers = {
+        group: tuple(values)
+        for group, values in (ablation.get("state_layers") or {}).items()
+    }
+    profile = ablation.get("feedback_profile")
+    profiles = {group: profile for group in groups} if profile else None
+    return groups, (layers or None), profiles, bool(ablation.get("fallback_on_error", True))
 
 
 def _utc_now() -> str:
@@ -181,6 +226,7 @@ def _verify_resume_state(state, config, matrix_sha256, resolved) -> None:
     expected_hash = config_hash(config)
     checks = {
         "config_hash": (state.get("config_hash"), expected_hash),
+        "ablation_hash": (state.get("ablation_hash"), ablation_hash(config)),
         "matrix_sha256": (state.get("matrix_sha256"), matrix_sha256),
         "mode": (state.get("mode"), config["mode"]),
         "signals": (state.get("signals"), resolved["signals"]),
@@ -235,7 +281,7 @@ def _same(actual, expected, label) -> None:
         )
 
 
-def _rebuild_ledgers(group_records, config, matrix, resolved) -> dict:
+def _rebuild_ledgers(group_records, config, matrix, resolved, groups=GROUPS) -> dict:
     dates, returns = load_returns(matrix)
     end_index = dates.index(resolved["effective_end_date"])
     dates_slice = dates[: end_index + 1]
@@ -243,7 +289,7 @@ def _rebuild_ledgers(group_records, config, matrix, resolved) -> dict:
     date_index = {day: i for i, day in enumerate(dates_slice)}
     initial = config["initial_conditions"]
     ledgers = {}
-    for group in GROUPS:
+    for group in groups:
         plan, signals = _plans_from_records(group_records[group])
         ledger = run_backtest(
             returns_slice,
@@ -353,10 +399,10 @@ def _meta_from_config(config, provider_label, matrix_sha256, summary) -> dict:
 
 
 def _write_results(ledgers, records, research, label_rows, labels, run_dir,
-                   config, meta, formal_start, effective_end) -> dict:
+                   config, meta, formal_start, effective_end, groups=GROUPS) -> dict:
     metrics = {}
     if config["output"]["save_per_group"]:
-        for group in GROUPS:
+        for group in groups:
             metrics[group] = write_group_outputs(
                 ledgers[group], group,
                 [record for record in records if record["group"] == group],
@@ -399,6 +445,8 @@ def run_batch(
     matrix_sha256 = sha256_file(matrix)
     resolved = resolve_signal_dates(config, matrix)
     run_hash = config_hash(config)
+    ablation_digest = ablation_hash(config)
+    run_groups, state_layers, feedback_profiles, fallback_on_error = _ablation_args(config)
     provider_label = _provider_label(config["mode"], decision_provider)
 
     started_at = _utc_now()
@@ -462,17 +510,18 @@ def run_batch(
             "last_record": None,
             "error": None,
         }
+        if ablation_digest is not None:
+            state["ablation_hash"] = ablation_digest
         atomic_write_json(run_dir / "state.json", state)
         write_run_log([], run_dir / "run_log.jsonl")
 
     if config["mode"] != OFFLINE_MODE:
-        # Every live run owns its budget ledger and API audit log.  Explicit
-        # environment overrides still win, so operators can point both at a
-        # shared location deliberately.
-        os.environ.setdefault(
-            "STAGE5_BUDGET_LEDGER", str(run_dir / "budget_ledger.json")
-        )
-        os.environ.setdefault("STAGE5_API_AUDIT", str(run_dir / "api_audit.jsonl"))
+        # Every live run owns its budget ledger and API audit log.  Variables
+        # supplied externally before the first run still win, but values bound
+        # by a previous run in the same process are replaced so consecutive
+        # runs never share one ledger or audit file.
+        _bind_run_env("STAGE5_BUDGET_LEDGER", run_dir / "budget_ledger.json")
+        _bind_run_env("STAGE5_API_AUDIT", run_dir / "api_audit.jsonl")
 
     # Write the frozen run config before any decision, so an interrupted run is
     # still self-describing and auditable.
@@ -496,6 +545,8 @@ def run_batch(
         "versions": _versions(),
         "git_commit": _git_commit(root),
     }
+    if ablation_digest is not None:
+        run_config["ablation_hash"] = ablation_digest
     atomic_write_json(run_dir / "run_config.json", run_config)
 
     state_path = run_dir / "state.json"
@@ -533,6 +584,10 @@ def run_batch(
             restored_records=restored,
             on_record=on_record,
             run_prefix="stage4",
+            groups=run_groups,
+            state_layers_by_group=state_layers,
+            feedback_profile_by_group=feedback_profiles,
+            fallback_on_error=fallback_on_error,
         )
     except BaseException as error:
         state["status"] = (
@@ -543,12 +598,14 @@ def run_batch(
         atomic_write_json(state_path, state)
         raise
 
-    ledgers = _rebuild_ledgers(group_records, config, matrix, resolved)
+    ledgers = _rebuild_ledgers(group_records, config, matrix, resolved, run_groups)
     formal_start = resolved["first_trade_date"]
     effective_end = resolved["effective_end_date"]
 
-    records = [record for group in GROUPS for record in group_records[group]]
-    records.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
+    records = [record for group in run_groups for record in group_records[group]]
+    records.sort(
+        key=lambda item: (item["cycle_index"], run_groups.index(item["group"]))
+    )
     write_run_log(records, run_dir / "run_log.jsonl")
 
     research = _prepare_research(records, matrix)
@@ -558,7 +615,7 @@ def run_batch(
     meta = _meta_from_config(config, provider_label, matrix_sha256, summary)
     metrics = _write_results(
         ledgers, records, research, label_rows, labels, run_dir, config, meta,
-        formal_start, effective_end,
+        formal_start, effective_end, run_groups,
     )
 
     warnings = [
@@ -574,6 +631,12 @@ def run_batch(
     finished_at = _utc_now()
     elapsed = round(time.perf_counter() - began, 3)
     run_config["matrix"]["rows"] = summary.get("matrix_rows")
+    if config["mode"] != OFFLINE_MODE:
+        # Response-level model identifiers, captured from response.model (and
+        # mirrored per attempt in api_audit.jsonl).  This is the frozen model
+        # version evidence for the formal run.
+        run_config["model_versions"] = list(summary.get("models") or [])
+        run_config["model_version_recorded_at"] = finished_at
     run_config["finished_at"] = finished_at
     atomic_write_json(run_dir / "run_config.json", run_config)
 
@@ -640,6 +703,10 @@ def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
         config = validate_config(dict(config))
         if config_hash(config) != run_config.get("config_hash"):
             raise ValueError("重新导出配置与运行记录 config_hash 不一致")
+        if ablation_hash(config) != run_config.get("ablation_hash"):
+            raise ValueError("重新导出配置与运行记录 ablation_hash 不一致")
+
+    run_groups = _run_groups(config)
 
     matrix_cfg = run_config.get("matrix") or {}
     if matrix_path is not None:
@@ -665,7 +732,7 @@ def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
     formal_start = resolved["first_trade_date"]
     effective_end = resolved["effective_end_date"]
 
-    expected_records = len(resolved["signals"]) * len(GROUPS)
+    expected_records = len(resolved["signals"]) * len(run_groups)
     completed = state.get("completed") or {}
     if len(completed) != expected_records:
         raise ValueError(
@@ -685,15 +752,17 @@ def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
         )
     group_records = {
         group: [record for record in restored if record["group"] == group]
-        for group in GROUPS
+        for group in run_groups
     }
-    for group in GROUPS:
+    for group in run_groups:
         if not group_records[group]:
             raise ValueError(f"checkpoint 缺少 {group} 组记录，无法重新导出")
-    ledgers = _rebuild_ledgers(group_records, config, matrix, resolved)
+    ledgers = _rebuild_ledgers(group_records, config, matrix, resolved, run_groups)
 
-    records = [record for group in GROUPS for record in group_records[group]]
-    records.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
+    records = [record for group in run_groups for record in group_records[group]]
+    records.sort(
+        key=lambda item: (item["cycle_index"], run_groups.index(item["group"]))
+    )
     write_run_log(records, run_dir / "run_log.jsonl")
 
     research = _prepare_research(records, matrix)
@@ -706,7 +775,7 @@ def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
     meta = _meta_from_config(config, provider_label, matrix_sha256, summary)
     metrics = _write_results(
         ledgers, records, research, label_rows, labels, run_dir, config, meta,
-        formal_start, effective_end,
+        formal_start, effective_end, run_groups,
     )
 
     summary.update({
