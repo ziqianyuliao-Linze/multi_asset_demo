@@ -69,6 +69,9 @@ def load(path: str) -> List[Dict]:
                 "target_weight": [_f(row, f"target_{c}") for c in CODES],
                 "rc": [_f(row, f"rc_{c}") for c in CODES],
                 "rc_before": [_f(row, f"rc_before_{c}") for c in CODES],
+                "max_rc": _f(row, "max_rc"),
+                "risk_neff": _f(row, "risk_neff"),
+                "turnover": _f(row, "turnover"),
             })
     rows.sort(key=lambda r: (r["group"], r["date"]))
     return rows
@@ -188,6 +191,23 @@ def tests(trans: Sequence[Mapping]) -> List[Dict]:
     return rows
 
 
+def asset_response(rows: Sequence[Mapping]) -> List[Dict]:
+    """单资产响应：Δ权重 / Δ该类资产预算（逐期，剔除预算几乎不变的点）。"""
+    out = []
+    for group in GROUPS:
+        block = [r for r in rows if r["group"] == group]
+        for i in range(1, len(block)):
+            prev, cur = block[i - 1], block[i]
+            for j, code in enumerate(CODES):
+                db = cur["effective"][j] - prev["effective"][j]
+                dw = cur["target_weight"][j] - prev["target_weight"][j]
+                if abs(db) < 0.002:
+                    continue
+                out.append({"group": group, "date": cur["date"], "asset": NAMES[code],
+                            "d_budget": db, "d_weight": dw, "ratio": dw / db})
+    return out
+
+
 def bond_panel(rows: Sequence[Mapping]) -> List[Dict]:
     """逐期债券权重与风险贡献，用于计算弹性与效应量。"""
     out = []
@@ -198,7 +218,9 @@ def bond_panel(rows: Sequence[Mapping]) -> List[Dict]:
             dw = row["target_weight"][1] - (prev["target_weight"][1] if prev else 1 / 3)
             drc = row["rc"][1] - (prev["rc"][1] if prev else 1 / 3)
             out.append({"group": group, "date": row["date"], "dw_bond": dw, "drc_bond": drc,
-                        "w_bond": row["target_weight"][1], "rc_bond": row["rc"][1]})
+                        "w_bond": row["target_weight"][1], "rc_bond": row["rc"][1],
+                        "max_rc": row["max_rc"], "risk_neff": row["risk_neff"],
+                        "turnover": row["turnover"]})
     return out
 
 
@@ -220,6 +242,9 @@ def effect_sizes(panel: Sequence[Mapping], daily: Mapping[str, Sequence[Mapping]
         dates = sorted(set(a) & set(b))
         add(f"{left}-{right}", "w_bond_level", [a[d]["w_bond"] - b[d]["w_bond"] for d in dates])
         add(f"{left}-{right}", "rc_bond_level", [a[d]["rc_bond"] - b[d]["rc_bond"] for d in dates])
+        for key, label in (("max_rc", "max_rc_level"), ("risk_neff", "risk_neff_level"),
+                           ("turnover", "turnover_level")):
+            add(f"{left}-{right}", label, [a[d][key] - b[d][key] for d in dates])
         if daily:
             da = {r["date"]: r["net_return"] for r in daily.get(left, [])}
             db = {r["date"]: r["net_return"] for r in daily.get(right, [])}
@@ -303,6 +328,15 @@ def main(argv=None) -> int:
     test_rows = tests(trans)
     sens = sensitivity(trans)
     panel = bond_panel(rows)
+    responses = asset_response(rows)
+    response_summary = []
+    for group in GROUPS:
+        block = [r for r in responses if r["group"] == group]
+        for asset in ("股票", "债券", "黄金"):
+            sub = [r for r in block if r["asset"] == asset]
+            if sub:
+                response_summary.append({"group": group, "asset": asset, "n": len(sub),
+                                         "mean_ratio": sum(r["ratio"] for r in sub) / len(sub)})
     daily = {}
     if args.daily and os.path.exists(args.daily):
         with open(args.daily, newline="", encoding="utf-8-sig") as stream:
@@ -324,6 +358,9 @@ def main(argv=None) -> int:
             print(f"  {r['contrast']:<5} {r['metric']:<8} {r['mean_diff']:+.4f} "
                   f"[{r['ci_low']:+.4f},{r['ci_high']:+.4f}] p_holm={r['p_holm']:.4f} "
                   f"{'显著' if r['significant'] else '未检出'}")
+    print("\n=== 单资产响应（Δ权重 / Δ预算）===")
+    for r in response_summary:
+        print(f"  {r['group']} 组 {r['asset']} 响应 {r['mean_ratio']:+.2f} (n={r['n']})")
     print("\n=== 配对效应量（均值/标准差）===")
     for r in effects:
         print(f"  {r['contrast']:<5} {r['metric']:<10} 均值 {r['mean_diff']:+.4f} "
@@ -339,6 +376,7 @@ def main(argv=None) -> int:
     write_csv(trans, os.path.join(args.out, "transmission_panel.csv"))
     write_csv(panel, os.path.join(args.out, "transmission_bond_panel.csv"))
     write_csv(effects, os.path.join(args.out, "transmission_effect_sizes.csv"))
+    write_csv(response_summary, os.path.join(args.out, "transmission_asset_response.csv"))
     print("图:", funnel_chart(summary_rows, os.path.join(args.out, "transmission_funnel.svg")))
     return 0
 
