@@ -37,8 +37,11 @@
 | `analysis_prep.py` | 第五阶段离线绩效分析准备：Sharpe 与交易效率显著性表、分状态表、Bootstrap 置信区间图与状态表现图 |
 | `STAGE5_ANALYSIS_PLAN.md` | 3 号第五阶段绩效分析范围、输入、指标、统计口径、结论框架与交接清单 |
 | `run_performance.py` | 主入口：读基准账本与（可选）5 号 CSV → 校验 → 指标 → 对比表 → 三张图 |
+| `market_environment_analysis.py` | 修订版分市场环境绩效分析：T+1 周期对齐、联合分块 Bootstrap、敏感性块长与冻结数据哈希记录 |
+| `build_market_environment_report.py` | 基于修订版分析输出生成报告、规则表、统计表、图表、代码副本和交付清单 |
 | `test_performance.py` | 公式、标签、校验、加载与标签回填回归测试 |
 | `tests/test_stage5_performance_prep.py` | 第五阶段统计检验、确定性、离线输出文件与分状态边界测试 |
+| `tests/test_market_environment_revision.py` | 修订版 T+1 周期归属、锚定收益、Holm 校正与联合 Bootstrap 输出结构回归测试 |
 
 ## 统一结果表字段
 
@@ -96,6 +99,31 @@ py -3.14 scripts/run_stage5_performance_prep.py
 # 测试
 py -3.14 -m pytest performance/test_performance.py tests/test_stage5_performance_prep.py -q
 ```
+
+## 修订版分市场环境分析运行命令
+
+以下命令必须在**仓库根目录**执行；脚本通过 `--input-dir`、`--analysis-dir`、`--output-dir`
+和 `--repo-dir` 指定路径，不依赖个人电脑上的固定绝对路径。
+
+```powershell
+# 1. 读取第五阶段正式本地结果，在空输出目录生成修订版周期面板、环境汇总和 Bootstrap 检验表
+py -3.14 performance\market_environment_analysis.py `
+  --input-dir results/formal_performance `
+  --output-dir results/market_environment_revision `
+  --data-file data/unified_returns.xlsx
+
+# 2. 基于上一步输出生成报告、图表、规则数据、代码副本和交付清单
+py -3.14 performance\build_market_environment_report.py `
+  --analysis-dir results/market_environment_revision `
+  --output-dir results/market_environment_delivery `
+  --repo-dir .
+
+# 3. 修订版回归测试
+py -3.14 -m pytest tests/test_market_environment_revision.py -q
+```
+
+其中 `--repo-dir .` 表示当前仓库根目录；在其他机器上运行时，只需把仓库切换到根目录，
+或传入实际仓库根目录的绝对路径，不需要修改脚本中的个人电脑路径。
 
 ## 输出（默认 `results/performance/`，按 `.gitignore` 不进版本库）
 

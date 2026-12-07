@@ -340,10 +340,6 @@ def main() -> None:
         })
     manifest_path = out_dir / "交付清单_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    # Rewrite manifest entry with its own hash after writing manifest.
-    manifest["self_sha256"] = sha256_file(manifest_path)
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Delivery completed: {out_dir}")
     print(f"Files: {len(manifest['files']) + 1}; significant tests: {len(significant)}")
 
