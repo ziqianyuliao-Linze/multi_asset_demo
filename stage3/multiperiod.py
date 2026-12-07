@@ -26,7 +26,12 @@ from baseline_strategies.state_indicators import compute_evidence
 from data_processing.data_interface import get_market_data_input
 from data_processing.feature_builder import ASSETS, read_matrix
 from interfaces.data_schema import validate_risk_budget, validate_weights
-from llm_decision.dual_state import context_hash, summarize_state_context, validate_state_context
+from llm_decision.dual_state import (
+    context_hash,
+    mask_state_context,
+    summarize_state_context,
+    validate_state_context,
+)
 from llm_decision.fallback import resolve_fallback
 from llm_decision.validator import build_model_input, validate_decision_output
 from macro_strategic.macro_interface import get_strategic_context
@@ -142,32 +147,32 @@ def _fallback_trade(trade_row):
     }
 
 
-def _resolve_initial_weights(initial_weights):
+def _resolve_initial_weights(initial_weights, groups=GROUPS):
     """Return per-group initial capital weights.
 
     ``None`` keeps the legacy stage-three fixtures (one distinct warm start per
-    group).  A mapping is applied identically to A/B/C/D, which is what the
-    stage-four formal batch requires.
+    group).  A mapping is applied identically to every selected group, which is
+    what the stage-four formal batch requires.
     """
 
     if initial_weights is None:
-        return {group: dict(DEFAULT_PREVIOUS_WEIGHTS[group]) for group in GROUPS}, False
+        return {group: dict(DEFAULT_PREVIOUS_WEIGHTS[group]) for group in groups}, False
     if not validate_weights(initial_weights):
         raise ValueError("initial_weights must be a valid 0..1 weight vector summing to 1")
     shared = {code: float(initial_weights[code]) for code in ASSETS}
-    return {group: dict(shared) for group in GROUPS}, True
+    return {group: dict(shared) for group in groups}, True
 
 
-def _resolve_initial_budget(initial_budget, initial_weights):
+def _resolve_initial_budget(initial_budget, initial_weights, groups=GROUPS):
     if initial_budget is None:
-        return {group: dict(initial_weights[group]) for group in GROUPS}
+        return {group: dict(initial_weights[group]) for group in groups}
     if not validate_risk_budget(initial_budget):
         raise ValueError("initial_risk_budget must be a valid positive budget summing to 1")
     shared = {code: float(initial_budget[code]) for code in ASSETS}
-    return {group: dict(shared) for group in GROUPS}
+    return {group: dict(shared) for group in groups}
 
 
-def _restore_progress(restored_records, signal_dates, dates):
+def _restore_progress(restored_records, signal_dates, dates, groups=GROUPS):
     """Rebuild plans / processed signals / run ids from checkpoint records."""
 
     if not restored_records:
@@ -183,7 +188,7 @@ def _restore_progress(restored_records, signal_dates, dates):
             trade_date = record["trade_date"]
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"invalid restored record: {error}") from error
-        if group not in GROUPS:
+        if group not in groups:
             raise ValueError(f"restored record has unknown group: {group!r}")
         if signal_date not in signal_index:
             raise ValueError(f"restored signal date not in this run: {signal_date}")
@@ -202,7 +207,7 @@ def _restore_progress(restored_records, signal_dates, dates):
         restored[key] = record
 
     # Each group's checkpoints must be a prefix of the signal sequence.
-    for group in GROUPS:
+    for group in groups:
         indices = sorted(index for (index, item_group) in restored if item_group == group)
         if indices != list(range(1, len(indices) + 1)):
             raise ValueError(f"group {group} checkpoint sequence is not a contiguous prefix")
@@ -228,6 +233,10 @@ def run_multiperiod(
     restored_records=None,
     on_record=None,
     run_prefix: str = "stage3",
+    groups=None,
+    state_layers_by_group=None,
+    feedback_profile_by_group=None,
+    fallback_on_error: bool = False,
 ):
     """Run independent A-D ledgers across ordered monthly signal dates.
 
@@ -239,7 +248,46 @@ def run_multiperiod(
     ``restored_records`` skips decisions already persisted by a checkpoint and
     rebuilds the corresponding ledger plans, so a resumed run never calls the
     decision provider again for completed (cycle, group) pairs.
+
+    The three optional ablation arguments default to ``None``, which keeps the
+    formal A-D behaviour byte-identical:
+
+    * ``groups`` selects the arms to run (default ``GROUPS`` = "ABCD");
+    * ``state_layers_by_group`` masks omitted state layers per arm, replacing
+      them with ``{"status": "missing", "evidence": []}``;
+    * ``feedback_profile_by_group`` decouples the feedback tier from the arm
+      label, so ablation arms can all receive the full D-tier feedback.
+
+    ``fallback_on_error`` is an explicit opt-in for live-mode containment: when
+    true, a provider/solver failure is recorded as a fallback instead of
+    aborting the run.  It defaults to false so formal live runs keep failing
+    loudly.
     """
+
+    selected_groups = tuple(GROUPS if groups is None else groups)
+    if not selected_groups or len(set(selected_groups)) != len(selected_groups):
+        raise ValueError("groups must be a non-empty list of unique arm labels")
+    unknown_groups = [group for group in selected_groups if group not in GROUPS]
+    if unknown_groups:
+        raise ValueError(f"groups contains unknown arm labels: {unknown_groups}")
+    for mapping, label in (
+        (state_layers_by_group, "state_layers_by_group"),
+        (feedback_profile_by_group, "feedback_profile_by_group"),
+    ):
+        if mapping is None:
+            continue
+        stray = [group for group in mapping if group not in selected_groups]
+        if stray:
+            raise ValueError(f"{label} contains groups outside this run: {stray}")
+    if state_layers_by_group is not None:
+        for group, layers in state_layers_by_group.items():
+            invalid = [layer for layer in layers if layer not in ("strategic", "tactical")]
+            if invalid:
+                raise ValueError(f"{group} has unknown state layers: {invalid}")
+    if feedback_profile_by_group is not None:
+        for group, profile in feedback_profile_by_group.items():
+            if profile not in GROUPS:
+                raise ValueError(f"{group} has an unknown feedback profile: {profile!r}")
 
     provider = select_decision_provider(mode, decision_provider, allow_live_api)
     root = Path(__file__).resolve().parents[1]
@@ -260,18 +308,24 @@ def run_multiperiod(
     else:
         signal_dates = _validate_signal_dates(signal_dates, dates, min_signal_history)
 
-    resolved_weights, unified_initial = _resolve_initial_weights(initial_weights)
-    resolved_budgets = _resolve_initial_budget(initial_budget, resolved_weights)
+    resolved_weights, unified_initial = _resolve_initial_weights(
+        initial_weights, selected_groups
+    )
+    resolved_budgets = _resolve_initial_budget(
+        initial_budget, resolved_weights, selected_groups
+    )
     nav = INITIAL_CAPITAL if initial_nav is None else float(initial_nav)
     if not math.isfinite(nav) or nav <= 0:
         raise ValueError(f"initial_nav must be a positive finite number, got {initial_nav!r}")
 
-    restored = _restore_progress(restored_records, signal_dates, dates)
+    restored = _restore_progress(
+        restored_records, signal_dates, dates, selected_groups
+    )
 
-    plans = {group: {} for group in GROUPS}
-    processed_signals = {group: [] for group in GROUPS}
-    prior_run_id = {group: None for group in GROUPS}
-    group_records = {group: [] for group in GROUPS}
+    plans = {group: {} for group in selected_groups}
+    processed_signals = {group: [] for group in selected_groups}
+    prior_run_id = {group: None for group in selected_groups}
+    group_records = {group: [] for group in selected_groups}
 
     def plans_from(record):
         if record["ledger_period_status"] != "applied":
@@ -287,7 +341,7 @@ def run_multiperiod(
             "signal_date": record["signal_date"],
         }
 
-    for group in GROUPS:
+    for group in selected_groups:
         items = sorted(
             (record for (_, item_group), record in restored.items() if item_group == group),
             key=lambda item: item["cycle_index"],
@@ -306,7 +360,7 @@ def run_multiperiod(
     first_slice, first_returns = _slice_inputs(dates, returns, first_signal)
     warmup_pre = {}
     warmup_digests = {}
-    for group in GROUPS:
+    for group in selected_groups:
         pre_ledger = run_backtest(
             first_returns,
             {},
@@ -332,7 +386,7 @@ def run_multiperiod(
 
     for cycle_index, signal_date in enumerate(signal_dates, 1):
         # Skip the expensive market-data/state work for fully restored cycles.
-        if all((cycle_index, group) in restored for group in GROUPS):
+        if all((cycle_index, group) in restored for group in selected_groups):
             continue
         signal_index = date_index[signal_date]
         trade_date = dates[signal_index + 1]
@@ -344,7 +398,7 @@ def run_multiperiod(
         daily_returns = records_by_date[signal_date]
         covariance, shrinkage = covariance_at(records, signal_date)
 
-        for group in GROUPS:
+        for group in selected_groups:
             if (cycle_index, group) in restored:
                 continue
             warm_start = dict(resolved_weights[group])
@@ -367,26 +421,38 @@ def run_multiperiod(
             current_weights_list = closing_weights(history[-1], daily_returns)
             current_weights = dict(zip(ASSETS, current_weights_list))
             previous_budget = dict(zip(ASSETS, history[-1]["budget"]))
+
+            layers = ("strategic", "tactical")
+            if state_layers_by_group is not None and group in state_layers_by_group:
+                layers = tuple(state_layers_by_group[group])
+                group_context = mask_state_context(state_context, layers)
+            else:
+                group_context = state_context
+
+            profile = group
+            if feedback_profile_by_group is not None and group in feedback_profile_by_group:
+                profile = feedback_profile_by_group[group]
+
             feedback_raw, feedback_audit = build_feedback(
                 records,
                 history,
                 signal_date,
-                group,
-                base_date if group == "D" else None,
+                profile,
+                base_date if profile == "D" else None,
             )
-            feedback = None if group == "A" else feedback_raw
+            feedback = None if profile == "A" else feedback_raw
             try:
                 model_input = build_model_input(
                     market_data,
-                    group,
+                    profile,
                     feedback=feedback,
-                    state_context=state_context,
+                    state_context=group_context,
                 )
             except ValueError as error:
                 raise ValueError(
                     f"{group} {signal_date} feedback/input error: {error}"
                 ) from error
-            if set(model_input.get("feedback", {})) != _feedback_keys(group):
+            if set(model_input.get("feedback", {})) != _feedback_keys(profile):
                 raise ValueError(f"{group} feedback isolation failed at {signal_date}")
 
             decision = None
@@ -396,9 +462,9 @@ def run_multiperiod(
             try:
                 decision, metadata = provider(
                     market_data,
-                    group,
+                    profile,
                     feedback=feedback,
-                    state_context=state_context,
+                    state_context=group_context,
                 )
                 if mode == OFFLINE_MODE and metadata.get("api_called") is not False:
                     raise ValueError("offline integration requires api_called=False")
@@ -417,7 +483,7 @@ def run_multiperiod(
                 if proposal["status"] != "proposal":
                     raise ValueError("risk-budget solver did not converge")
             except Exception as error:
-                if mode == LIVE_MODE:
+                if mode == LIVE_MODE and not fallback_on_error:
                     raise
                 failure_reason = f"{type(error).__name__}: {error}"
 
@@ -476,9 +542,9 @@ def run_multiperiod(
                 "group": group,
                 "signal_date": signal_date,
                 "trade_date": trade_date,
-                "state_context": state_context,
-                "state_context_digest": summarize_state_context(state_context),
-                "state_context_hash": context_hash(state_context),
+                "state_context": group_context,
+                "state_context_digest": summarize_state_context(group_context),
+                "state_context_hash": context_hash(group_context),
                 "model_input": model_input,
                 "model_input_hash": _json_hash(model_input),
                 "feedback": {} if feedback is None else feedback,
@@ -513,19 +579,28 @@ def run_multiperiod(
                     market_data["data_quality"]["no_lookahead"] is True
                     and all(
                         item["available_date"] <= signal_date
-                        for layer in (state_context["strategic"], state_context["tactical"])
+                        for layer in (
+                            group_context["strategic"],
+                            group_context["tactical"],
+                        )
                         for item in layer["evidence"]
                     )
                 ),
                 "covariance_shrinkage": shrinkage,
             }
+            if feedback_profile_by_group is not None:
+                record["feedback_profile"] = profile
+            if state_layers_by_group is not None:
+                record["state_layers"] = list(layers)
             group_records[group].append(record)
             prior_run_id[group] = run_id
             if on_record is not None:
                 on_record(record)
 
-    events = [record for group in GROUPS for record in group_records[group]]
-    events.sort(key=lambda item: (item["cycle_index"], GROUPS.index(item["group"])))
+    events = [record for group in selected_groups for record in group_records[group]]
+    events.sort(
+        key=lambda item: (item["cycle_index"], selected_groups.index(item["group"]))
+    )
 
     carry_forward_ok = all(
         records_for_group[index]["state_before"]["effective_budget"]
@@ -563,7 +638,7 @@ def run_multiperiod(
         "cost_rate_one_way": COST_RATE,
         "signal_dates": signal_dates,
         "cycles": len(signal_dates),
-        "groups": list(GROUPS),
+        "groups": list(selected_groups),
         "decisions": len(events),
         "restored_decisions": len(restored),
         "new_decisions": len(events) - len(restored),
@@ -571,13 +646,14 @@ def run_multiperiod(
         "all_no_lookahead": all(event["no_lookahead"] for event in events),
         "carry_forward_ok": carry_forward_ok,
         "feedback_isolation_ok": all(
-            set(event["model_input"].get("feedback", {})) == _feedback_keys(event["group"])
+            set(event["model_input"].get("feedback", {}))
+            == _feedback_keys(event.get("feedback_profile", event["group"]))
             for event in events
         ),
         "initial_conditions": {
             "initial_nav": nav,
-            "initial_weights": dict(resolved_weights["A"]),
-            "initial_risk_budget": dict(resolved_budgets["A"]),
+            "initial_weights": dict(resolved_weights[selected_groups[0]]),
+            "initial_risk_budget": dict(resolved_budgets[selected_groups[0]]),
             "unified_across_groups": unified_initial,
             "weight_bounds": None if weight_bounds is None else list(weight_bounds),
             "solver_max_iter": solver_max_iter,
