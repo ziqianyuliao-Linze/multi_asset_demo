@@ -1,40 +1,42 @@
 决策机制分析 · 完整复现日志
-生成时间(本地): 2026-12-07 12:20:01 +08
-主机: Linux 6.6.95.bck.4-rc6-amd64 x86_64
+生成时间(本地): 2026-12-07 23:38:00 +08
+主机: Linux 6.6.95.bck.4-rc5-amd64 x86_64
 Python: Python 3.12.11
 包目录: pandas 2.2.3 | numpy 1.26.4 | scipy 1.17.1 | openpyxl 3.1.5 | python-docx 1.2.0 | matplotlib 3.11.0
-冻结包: /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026
+冻结包: ../第五阶段核验/stage5_live_2015-2026
 输出目录: ./deliverables
-包文件数: 571
-包总字节: 35104955
+包文件数: 571（期望 571）
+包总字节: 35080379（期望 35080379）
+目录树哈希: 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265（期望 664950cd…2265）
 脚本 SHA-256:
-  3af12c39971a02ec22335554a1813de94a29302f6ae55558cd17189804ccc5db  decision_mechanism_analysis.py
+  a697e88c75120c64ec852d74cee265ae3e8235a245f58f22c1a2631f9fae2e52  decision_mechanism_analysis.py
   a392a70d48b924ce6360c9ea4fe420b991f835c407cee898a840c2e5c167da30  make_charts.py
-  26f6f05de2eeb9d92783f1d1b39cafb5f27422eecbbef9dbd0eefb62c2840624  build_deliverables.py
-  20b4ae03420877ea775672991fc7047bed12b7a96c58f18420749c4c72287233  integrity_check.py
+  898bdd41bee796bd711407f1d00ba1871352315b260ee70603d51b1e831b8c94  build_deliverables.py
+  442f07503a0f8af7c583c808f6a1a6f0d5b664de93c34d0ee2a94f8106ee9e1b  integrity_check.py
 
 ===== [① 装载+完整性检查+统计表] =====
-$ python3 decision_mechanism_analysis.py --package /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026 --outdir ./deliverables
+$ python3 decision_mechanism_analysis.py --package ../第五阶段核验/stage5_live_2015-2026 --outdir ./deliverables
 
 表0 数据完整性：
-                 检查项                                                   口径                                                               实测        期望   结论
-               决策记录数                                     cycles/*.json 条数                                                              540       540 PASS
-              共同信号日数                                       唯一 signal_date                                                              135       135 PASS
-             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0         0 PASS
-              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135   135/135 PASS
-组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过 每组 1..135 PASS
-        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00     ≤1e-9 PASS
-         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16     ≤1e-9 PASS
-        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16     ≤1e-9 PASS
-              数据包文件数                                              目录内文件总数                                                              571       571 PASS
-            数据包目录树哈希                                  相对路径+SHA256+字节 清单哈希 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265   —（目录口径） PASS
-  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270       270 PASS
-         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405       405 PASS
-trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540       540 PASS
-          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405  |差|≤1e-6 PASS
-          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813  |差|≤1e-6 PASS
-          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759  |差|≤1e-6 PASS
-          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013  |差|≤1e-6 PASS
+                 检查项                                                   口径                                                               实测                                                               期望   结论
+               决策记录数                                     cycles/*.json 条数                                                              540                                                              540 PASS
+              共同信号日数                                       唯一 signal_date                                                              135                                                              135 PASS
+             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0                                                                0 PASS
+              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135                                                          135/135 PASS
+组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过                                                        每组 1..135 PASS
+        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00                                                            ≤1e-9 PASS
+         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16                                                            ≤1e-9 PASS
+        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16                                                            ≤1e-9 PASS
+              数据包文件数                                            解压目录内文件总数                                                              571                                                              571 PASS
+              数据包总字节                                       解压目录内全部文件字节数之和                                                         35080379                                                         35080379 PASS
+            数据包目录树哈希      按"相对路径\tSHA256\t字节"排序清单求 SHA-256，与冻结数据固定期望值全等比对 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265 PASS
+  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270                                                              270 PASS
+         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405                                                              405 PASS
+trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540                                                              540 PASS
+          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405                                                         |差|≤1e-6 PASS
+          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813                                                         |差|≤1e-6 PASS
+          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759                                                         |差|≤1e-6 PASS
+          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013                                                         |差|≤1e-6 PASS
 包指纹： {"type": "dir", "tree_sha256": "664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265", "bytes": 35080379, "n_files": 571}
 
 表12b 块长敏感性：
@@ -126,53 +128,57 @@ group         proxy  n_true  n_false  stock_rb_true  stock_rb_false  bond_rb_tru
 D组反馈偏差最大3期： [{'signal_date': '2015-08-31', 'dev_511010': -0.3325094403465764, 'draw_stock': nan}, {'signal_date': '2024-09-30', 'dev_511010': -0.22300864370749873, 'draw_stock': 0.12}, {'signal_date': '2016-12-30', 'dev_511010': 0.21208092880544943, 'draw_stock': -0.03999999999999998}]
 [exit_code=0] ① 装载+完整性检查+统计表
 
-===== [② 图表] =====
+===== [② 独立复核（结构+主表逐字段，产出 stats_0c/0d）] =====
+$ python3 integrity_check.py --package ../第五阶段核验/stage5_live_2015-2026 --dir ./deliverables
+
+表0 数据完整性：
+                 检查项                                                   口径                                                               实测                                                               期望   结论
+               决策记录数                                     cycles/*.json 条数                                                              540                                                              540 PASS
+              共同信号日数                                       唯一 signal_date                                                              135                                                              135 PASS
+             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0                                                                0 PASS
+              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135                                                          135/135 PASS
+组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过                                                        每组 1..135 PASS
+        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00                                                            ≤1e-9 PASS
+         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16                                                            ≤1e-9 PASS
+        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16                                                            ≤1e-9 PASS
+              数据包文件数                                            解压目录内文件总数                                                              571                                                              571 PASS
+              数据包总字节                                       解压目录内全部文件字节数之和                                                         35080379                                                         35080379 PASS
+            数据包目录树哈希      按"相对路径\tSHA256\t字节"排序清单求 SHA-256，与冻结数据固定期望值全等比对 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265 PASS
+  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270                                                              270 PASS
+         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405                                                              405 PASS
+trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540                                                              540 PASS
+          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405                                                         |差|≤1e-6 PASS
+          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813                                                         |差|≤1e-6 PASS
+          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759                                                         |差|≤1e-6 PASS
+          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013                                                         |差|≤1e-6 PASS
+包指纹： {"type": "dir", "tree_sha256": "664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265", "bytes": 35080379, "n_files": 571}
+
+主表逐字段核对：
+  行×列 = 540×56，总单元格 30240，不一致 0，键不一致 0
+  结论： PASS
+
+完整性检查：18/18 PASS
+目录树哈希：664950cdaebcf91e…（固定期望值，整体比对）
+结论：全部通过
+[exit_code=0] ② 独立复核（结构+主表逐字段，产出 stats_0c/0d）
+
+===== [③ 图表] =====
 $ python3 make_charts.py --dir ./deliverables
 6张图完成
-[exit_code=0] ② 图表
+[exit_code=0] ③ 图表
 
-===== [③ 统计表+报告] =====
+===== [④ 统计表+报告（含表0c）] =====
 $ python3 build_deliverables.py --dir ./deliverables --outdir ./deliverables
 报告数字核对：101/101 PASS
 xlsx + docx 完成 -> /home/user/Doubao/chats/38451896282900226/第五阶段决策机制分析/deliverables
-[exit_code=0] ③ 统计表+报告
-
-===== [④ 独立完整性复核] =====
-$ python3 integrity_check.py --package /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026 --dir ./deliverables
-
-表0 数据完整性：
-                 检查项                                                   口径                                                               实测        期望   结论
-               决策记录数                                     cycles/*.json 条数                                                              540       540 PASS
-              共同信号日数                                       唯一 signal_date                                                              135       135 PASS
-             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0         0 PASS
-              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135   135/135 PASS
-组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过 每组 1..135 PASS
-        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00     ≤1e-9 PASS
-         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16     ≤1e-9 PASS
-        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16     ≤1e-9 PASS
-              数据包文件数                                              目录内文件总数                                                              571       571 PASS
-            数据包目录树哈希                                  相对路径+SHA256+字节 清单哈希 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265   —（目录口径） PASS
-  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270       270 PASS
-         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405       405 PASS
-trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540       540 PASS
-          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405  |差|≤1e-6 PASS
-          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813  |差|≤1e-6 PASS
-          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759  |差|≤1e-6 PASS
-          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013  |差|≤1e-6 PASS
-包指纹： {"type": "dir", "tree_sha256": "664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265", "bytes": 35080379, "n_files": 571}
-
-与已有 decisions_master.csv 比对： {'结论': 'PASS', '最大差异': '1.11e-16', '差异列': 'w_511010'}
-
-完整性检查：17/17 PASS
-结论：全部通过
-[exit_code=0] ④ 独立完整性复核
+[exit_code=0] ④ 统计表+报告（含表0c）
 
 ===== [⑤ 归档案例文档] =====
 已归档: 典型决策案例.md (ae199b7c3c3617c6694beef85b5a2d3a0f500cafa70b640dbd567c14bc2de61d)
 
 ===== 产物 SHA-256 =====
-049ae70c7e09c6a6b857c4edf8ef5f062599543696138e12f3cd111ca98fe6c8  2号_决策差异统计表_20261205.xlsx
-d254d4e975e32b87bc429bba6776ff165632273931c9442351caabb21b641db4  2号_大模型决策机制分析报告_20261205.docx
+4bfa7f23d8a25ec203562e929a70b825fb760666c7634e566ba94481ac4e66e5  2号_决策差异统计表_20261205.xlsx
+db5fa4e2da904551764c3037214706325ae4664e44947f69fe3f2dd0ccc2db3d  2号_大模型决策机制分析报告_20261205.docx
 2d3af41a4d478ea9a4ab5bf12d7c0d1c8e8e1456c45cd96bcb5fce6bf9a6dcdf  cases_auto.json
 8c8d3d8608cc25e2b8899cc3af66a5a74b5d23a7f59e94242eac3ff6837b168f  decisions_master.csv
 b4bdfffa5576271a23a7f224a344f61a235e15606e7a58c793fa68eec4915459  fig1_股票预算时序.png
@@ -182,7 +188,9 @@ f3a52dc3a1730c1a252371ebfa896da8db80595428ae5cb49cc5c4e10339e18c  fig3_状态代
 884bf01fe8510c718aedfb06abb6966be18a045121c1f1e64bab78aea52b903d  fig5_差异压缩.png
 9614e5b8daaa57d4362a46e648466dec4ec61e8697d237b6d473cb8360e9e69d  fig6_D组偏差响应.png
 8a71c29a009cbd9041e7f5c55f7e548ac6aa29aa9fe41d03d54a02f09ac70f0d  stats_0b_包指纹.json
-69f26d6557c25c29d4691b58ee9c96e470c94fa7d3aba868979a13fbaa9a8528  stats_0_完整性检查.csv
+535f243984f1db0526c683f7fbd50c5e001f864ee1f4e90f2cbe69c5a62021f5  stats_0c_主表核对.csv
+1966f5c6ad3df1ca5b8585400f6379a9ce3e360fe89db927ace0d12573598f4f  stats_0d_主表核对汇总.json
+97719baaa057daeeac0f4b63587d23bfb374b82f66b673b8d83973eafbd0266d  stats_0_完整性检查.csv
 2d880fc202ede90df797927a7202487527a046a02210a9a71dc247459b5ff8a7  stats_10_意图强度与环比.csv
 c83df4c2fbe293f0950587d5fc13f658887dab2c0e5483b5dc863da6a8d2f520  stats_11_D组距离变化.csv
 9753330e67ce36a244f662f0792c1fe0bce59a14627f5340d8ee4f6050f6cf83  stats_12b_块长敏感性.csv

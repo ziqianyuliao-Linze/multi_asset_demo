@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # 2号 · 决策机制分析一键复现（四步串行，写入独立输出目录，全程留痕）
-# 用法：./run_all.sh <冻结包目录或zip> [输出目录，默认 ./deliverables]
+# 用法：./run_all.sh <解压后的冻结包目录> [输出目录，默认 ./deliverables]
+# 注意：不接受 zip，请先解压（unzip stage5_live_2015-2026.zip -d stage5_live_2015-2026）
 set -uo pipefail
 
-PKG="${1:?用法: ./run_all.sh <冻结包目录或zip> [输出目录]}"
+PKG="${1:?用法: ./run_all.sh <解压后的冻结包目录> [输出目录]}"
+if [ ! -d "$PKG" ]; then
+  echo "错误：--package 必须是解压后的目录，收到：$PKG" >&2
+  echo "请先解压：unzip stage5_live_2015-2026.zip -d stage5_live_2015-2026" >&2
+  exit 2
+fi
 OUT="${2:-./deliverables}"
 mkdir -p "$OUT"
 LOG="$OUT/run_log.txt"
@@ -32,12 +38,22 @@ PY
 )"
 say "冻结包: $PKG"
 say "输出目录: $OUT"
-if [ -d "$PKG" ]; then
-  say "包文件数: $(find "$PKG" -type f | wc -l)"
-  say "包总字节: $(du -sb "$PKG" | awk '{print $1}')"
-else
-  say "包 SHA-256: $(sha256sum "$PKG" | awk '{print $1}')"
-fi
+say "包文件数: $(find "$PKG" -type f | wc -l)（期望 571）"
+say "包总字节: $(python3 -c "
+import glob,os,sys
+p=sys.argv[1]
+print(sum(os.path.getsize(f) for f in glob.glob(os.path.join(p,'**','*'),recursive=True) if os.path.isfile(f)))
+" "$PKG")（期望 35080379）"
+say "目录树哈希: $(python3 -c "
+import glob,os,hashlib,sys
+p=sys.argv[1]
+fs=sorted(f for f in glob.glob(os.path.join(p,'**','*'),recursive=True) if os.path.isfile(f))
+lines=[]
+for f in fs:
+    rel=os.path.relpath(f,p).replace(os.sep,'/')
+    lines.append(f'{rel}\t{hashlib.sha256(open(f,\"rb\").read()).hexdigest()}\t{os.path.getsize(f)}')
+print(hashlib.sha256('\n'.join(lines).encode()).hexdigest())
+" "$PKG")（期望 664950cd…2265）"
 say "脚本 SHA-256:"
 for f in decision_mechanism_analysis.py make_charts.py build_deliverables.py integrity_check.py; do
   say "  $(sha256sum "$f" | awk '{print $1}')  $f"
@@ -45,9 +61,9 @@ done
 
 rc_all=0
 run "① 装载+完整性检查+统计表" python3 decision_mechanism_analysis.py --package "$PKG" --outdir "$OUT" || rc_all=1
-run "② 图表" python3 make_charts.py --dir "$OUT" || rc_all=1
-run "③ 统计表+报告" python3 build_deliverables.py --dir "$OUT" --outdir "$OUT" || rc_all=1
-run "④ 独立完整性复核" python3 integrity_check.py --package "$PKG" --dir "$OUT" || rc_all=1
+run "② 独立复核（结构+主表逐字段，产出 stats_0c/0d）" python3 integrity_check.py --package "$PKG" --dir "$OUT" || rc_all=1
+run "③ 图表" python3 make_charts.py --dir "$OUT" || rc_all=1
+run "④ 统计表+报告（含表0c）" python3 build_deliverables.py --dir "$OUT" --outdir "$OUT" || rc_all=1
 
 say ""
 say "===== [⑤ 归档案例文档] ====="

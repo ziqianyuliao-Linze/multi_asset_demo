@@ -7,8 +7,9 @@
 模型原始风险预算合计=1,max|Σraw−1|（三资产）,0.00e+00,≤1e-9,PASS
 平滑后生效预算合计=1,max|Σeff−1|（三资产）,1.11e-16,≤1e-9,PASS
 决策目标资金权重合计=1,max|Σw−1|（三资产）,2.22e-16,≤1e-9,PASS
-数据包文件数,目录内文件总数,571,571,PASS
-数据包目录树哈希,相对路径+SHA256+字节 清单哈希,664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265,—（目录口径）,PASS
+数据包文件数,解压目录内文件总数,571,571,PASS
+数据包总字节,解压目录内全部文件字节数之和,35080379,35080379,PASS
+数据包目录树哈希,"按""相对路径\tSHA256\t字节""排序清单求 SHA-256，与冻结数据固定期望值全等比对",664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265,664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265,PASS
 fb_vol20 覆盖（字段修复后）,feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）,270,270,PASS
 fb_ret20 覆盖,feedback.portfolio_return.d20 非空条数（B/C/D）,405,405,PASS
 trade_cost 覆盖（字段修复后）,trade.cost_amount 非空条数,540,540,PASS

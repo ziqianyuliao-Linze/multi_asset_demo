@@ -11,7 +11,8 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG_SHA = '989c19442657295e4336e98729912c62e333c4c881dbc5155701cf8c17cea745'
+# 冻结包（解压后的目录形态）目录树哈希固定期望值，与 decision_mechanism_analysis.PKG_EXPECT 保持一致
+PKG_TREE_SHA = '664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265'
 ASSETS = ['510300', '511010', '518880']
 GROUPS = ['A', 'B', 'C', 'D']
 
@@ -31,6 +32,8 @@ def load(indir):
                            columns=['指标', '值'])
     t['t0'] = pd.read_csv(os.path.join(indir, 'stats_0_完整性检查.csv'))
     t['t12b'] = pd.read_csv(os.path.join(indir, 'stats_12b_块长敏感性.csv'))
+    t['t0c'] = (pd.read_csv(os.path.join(indir, 'stats_0c_主表核对.csv'))
+                if os.path.exists(os.path.join(indir, 'stats_0c_主表核对.csv')) else None)
     t['pkg'] = json.load(open(os.path.join(indir, 'stats_0b_包指纹.json')))
     return df, t
 
@@ -59,8 +62,9 @@ def build_xlsx(df, t, ck, outdir):
         return ws
     info = pd.DataFrame([
         ['报告定位', '第六阶段补充研究（基于第五阶段冻结结果），非新增实验'],
-        ['数据源', 'stage5_live_2015-2026.zip 冻结结果包（571文件）'],
-        ['包SHA-256', PKG_SHA],
+        ['数据源', 'stage5_live_2015-2026 冻结结果包（解压后的目录形态，571文件；输入不接受 zip，须先解压）'],
+        ['目录树哈希', PKG_TREE_SHA],
+        ['指纹校验方式', '将目录树哈希（"相对路径+SHA256+字节"排序清单的 SHA-256）与冻结数据固定期望值整体全等比对，不以文件数近似判断'],
         ['决策记录', '540条 = 135个共同信号日 × A/B/C/D四组；四组共享同一市场信息，非相互独立观测'],
         ['系统市场状态', 'market_state_labels.csv，objective-rules-v1（neutral/risk_off/risk_on，参照510300的60日动量与20日年化波动）'],
         ['模型市场状态', 'decision.market_state（normal/risk_elevated/risk_transition），模型自主判断'],
@@ -75,12 +79,14 @@ def build_xlsx(df, t, ck, outdir):
         ['API调用', '本分析0次；全部离线读取冻结包'],
         ['生成脚本', 'decision_mechanism_analysis.py / make_charts.py / build_deliverables.py'],
         ['主表列说明', '决策主表540为56列中的55列；decision_summary 全文未放入表内，见 decisions_master.csv 的 summary 列'],
-        ['运行口径', '本版产物由 --dir 指定的分析目录离线生成；数据包为目录形态时，完整性检查记录 571 文件、目录树清单哈希（见表0）；原始 zip 包 SHA-256 为 ' + PKG_SHA],
+        ['运行口径', '本版产物由 --package（解压后的冻结包目录）与 --dir/--outdir 指定的输出目录离线生成；完整性检查对目录树哈希与固定期望值整体比对（见表0）'],
     ], columns=['项目', '说明'])
     ws = sheet('说明', info); ws.column_dimensions['B'].width = 110
     for row in ws.iter_rows(min_row=2):
         row[1].alignment = Alignment(wrap_text=True, vertical='top')
     sheet('表0_数据完整性', t['t0'])
+    if t.get('t0c') is not None:
+        sheet('表0c_主表核对', t['t0c'])
     sheet('决策主表540', df.drop(columns=['summary']))
     sheet('表1_状态与预算', t['t1'])
     sheet('表2_状态交叉', t['t2'].merge(t['t2b'], on='group', how='left'))
@@ -375,7 +381,7 @@ def build_docx(df, t, ck, indir, outdir):
         para(doc, s)
 
     heading(doc, '一、数据、样本与指标口径')
-    para(doc, '本报告基于第五阶段冻结结果包 stage5_live_2015-2026（SHA-256：989c1944…745，571文件）中的540条真实模型决策（135个信号日×A/B/C/D四组，2015-08-31至2026-10-30），全部离线读取，未重新调用API，未改动任何冻结文件。绩效对照数字引自《第五阶段结项报告》。本报告定位为第六阶段补充研究，不新增实验、不改变主实验结论。')
+    para(doc, '本报告基于第五阶段冻结结果包 stage5_live_2015-2026（解压后的目录形态，571文件、目录树哈希 664950cd…2265，与冻结数据固定期望值整体比对一致）中的540条真实模型决策（135个信号日×A/B/C/D四组，2015-08-31至2026-10-30），全部离线读取，未重新调用API，未改动任何冻结文件。绩效对照数字引自《第五阶段结项报告》。本报告定位为第六阶段补充研究，不新增实验、不改变主实验结论。全程只读取解压后的冻结目录，不直接读取 zip。')
     para(doc, '三项必须先说明的口径事实：', bold=True)
     for s in [
         '（1）样本独立性。540条记录对应135个共同市场信号日，四组在同一日面对完全相同的市场信息与战略/战术证据，差异仅来自风险反馈。因此组间比较天然是配对设计（有效独立观测135期、环比134期），正文中凡涉及组间推断均按配对处理；四组合并的相关系数（n=540）存在重复计数，只作描述，不据此报p值。',
@@ -391,12 +397,18 @@ def build_docx(df, t, ck, indir, outdir):
             f"{r['环比-意图差']:+.4f}"] for _, r in t['t10'].iterrows()])
 
     para(doc, '字段口径修正：表内fb_vol20取自feedback.portfolio_volatility.d20（组合20日年化波动率，仅C/D组有，270条），trade_cost取自trade.cost_amount。四组交易成本合计为1759.316/1779.142/1784.685/1447.734元，与metrics_A~D.json的total_cost逐一吻合，可作为字段提取正确性的交叉验证。')
-    para(doc, '在生成任何统计量之前，先对输入做一轮完整性检查（表0），共17项，全部通过：', bold=True)
+    n_t0 = len(t['t0'])
+    n_fail_t0 = int((t['t0']['结论'] == 'FAIL').sum())
+    para(doc, f'在生成任何统计量之前，先对输入做一轮完整性检查（表0），共{n_t0}项（实际通过 {n_t0 - n_fail_t0} 项）：', bold=True)
     para(doc, '（a）样本结构：540条记录、135个共同信号日；同一 signal_date×group 无重复，每个信号日恰好含 A/B/C/D 各一条，每组 cycle_index 均为 1–135 连续且唯一。')
-    para(doc, '（b）数据包指纹：目录形态下 571 个文件、按"相对路径+SHA-256+字节"排序清单求得目录树哈希；原始 zip 包 SHA-256 仍为 989c1944…745。两种口径分别记录于表0与 stats_0b_包指纹.json，引用时须注明口径。')
+    para(doc, '（b）数据包指纹：将解压目录的树哈希与冻结数据的固定期望值整体比对——按"相对路径+SHA-256+字节"排序清单求 SHA-256，实测算得 664950cd…2265，与期望值逐字符全等；同时校验文件数 571 与文件总字节 35,080,379。三项均一致才判 PASS，不以文件数近似判断完整性。指纹写入 stats_0b_包指纹.json。')
     para(doc, '（c）合计约束：三资产 raw、eff、权重逐期合计与 1 的最大偏差分别为 0、1.1e-16、2.2e-16，均在 1e-9 以内。')
     para(doc, '（d）字段修复后覆盖与成本核验：fb_vol20 非空 270 条（仅 C/D 有波动率反馈）、fb_ret20 非空 405 条（B/C/D）、trade_cost 非空 540 条；四组交易成本合计 1759.316/1779.142/1784.685/1447.734 元，与 metrics_A~D.json 的 total_cost 差均 ≤1e-6。')
     para(doc, f'（e）版本一致性：正文出现的全部硬编码数字（共{len(ck)}项）在每次生成时与最新计算结果逐项比对，结果写入表13；任一不符即中止生成，避免报告与代码版本错配。')
+    if t.get('t0c') is not None:
+        _ncol, _nrow = len(t['t0c']), len(df)
+        _nbad = int(t['t0c']['不一致条数'].sum())
+        para(doc, f'（f）主表逐字段复核：独立脚本 integrity_check.py 将 decisions_master.csv 的全部 {_ncol} 列与冻结包重算结果逐格比对（{_nrow}×{_ncol}＝{_nrow * _ncol:,} 个单元格），字段覆盖标识与日期（signal_date、trade_date、cycle_index、group）、模型状态与置信度（model_state、system_label、confidence）、反馈字段（fb_dd、fb_mdd、fb_vol20、fb_ret20、trig_dd/vol/corr）、交易成本（trade_turnover、trade_cost），以及预算、权重、偏差、风险贡献与环比调整等全部数值列；逐列结果写入 stats_0c_主表核对.csv，汇总写入 stats_0d_主表核对汇总.json，本次不一致单元格为 {_nbad} 个。')
 
 
     heading(doc, '二、战略/战术证据与股票风险预算的关联')
@@ -496,15 +508,16 @@ def build_docx(df, t, ck, indir, outdir):
         para(doc, s)
 
     heading(doc, '附：交付物与复现')
-    para(doc, '交付物：本报告（docx）、决策差异统计表（xlsx，表0–表13 含540条主表）、典型决策案例（md）、分析代码（decision_mechanism_analysis.py、make_charts.py、build_deliverables.py）与6张图（png）；另附完整性检查与报告数字核对两张留痕表，以及一次独立输出目录运行的完整日志 run_log.txt。')
-    para(doc, '复现命令（四步，均在仓库 analysis/stage5_decision_mechanism/ 下执行，OUT 为独立输出目录）：')
-    for cmd in ['python3 decision_mechanism_analysis.py --package <冻结包目录或zip> --outdir $OUT',
+    para(doc, '交付物：本报告（docx）、决策差异统计表（xlsx，表0–表13 含540条主表）、典型决策案例（md）、分析代码（decision_mechanism_analysis.py、make_charts.py、build_deliverables.py、integrity_check.py、run_all.sh）与6张图（png）；另附完整性检查（表0）、主表逐字段核对（表0c/0d）与报告数字核对（表13）三类留痕表，以及一次独立输出目录运行的完整日志 run_log.txt。')
+    para(doc, '复现命令（先解压冻结包，再四步；均在仓库 analysis/stage5_decision_mechanism/ 下执行，OUT 为独立输出目录）：')
+    for cmd in ['unzip stage5_live_2015-2026.zip -d stage5_live_2015-2026   # Windows: Expand-Archive ...',
+                'python3 decision_mechanism_analysis.py --package <解压后的冻结包目录> --outdir $OUT',
+                'python3 integrity_check.py --package <解压后的冻结包目录> --dir $OUT   # 结构检查+主表逐字段复核，产出表0c/0d',
                 'python3 make_charts.py --dir $OUT',
-                'python3 build_deliverables.py --dir $OUT --outdir $OUT',
-                'python3 integrity_check.py --package <冻结包> --dir $OUT   # 可选：独立复核']:
+                'python3 build_deliverables.py --dir $OUT --outdir $OUT']:
         p = doc.add_paragraph(); p.paragraph_format.left_indent = Cm(0.6)
         set_font(p.add_run(cmd), 9.5)
-    para(doc, '数据源包 SHA-256：' + PKG_SHA + '。生成脚本仅读取冻结包与 $OUT 内的中间产物，不写冻结数据，不调用 API。')
+    para(doc, '数据源：stage5_live_2015-2026 解压后的目录（571 文件、35,080,379 字节），目录树哈希 ' + PKG_TREE_SHA + '，与冻结数据固定期望值整体比对一致。脚本只接受解压后的目录，不直接读取 zip；仅读取冻结包与 $OUT 内的中间产物，不写冻结数据，不调用 API。')
     doc.save(os.path.join(outdir, '2号_大模型决策机制分析报告_20261205.docx'))
 
 if __name__ == '__main__':

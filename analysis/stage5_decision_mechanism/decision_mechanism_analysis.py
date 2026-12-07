@@ -19,7 +19,27 @@ ASSETS = ['510300', '511010', '518880']
 NAMES = {'510300': '沪深300ETF', '511010': '国债ETF', '518880': '黄金ETF'}
 GROUPS = ['A', 'B', 'C', 'D']
 
+# 冻结包（stage5_live_2015-2026，解压后的目录形态）固定指纹。
+# 用途：完整性检查不再只看文件数，而是把目录树哈希与这组固定值整体比对；
+# 任何文件增删或内容改动都会使 tree_sha256 变化，从而 FAIL。
+PKG_EXPECT = {
+    'n_files': 571,
+    'bytes': 35080379,
+    'tree_sha256': '664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265',
+}
+
 def load_cycles(pkg):
+    # 只接受解压后的目录：本脚本不做 zip 解包，避免在压缩包内直接读文件带来的路径歧义。
+    if os.path.isfile(pkg):
+        raise SystemExit(
+            f'输入必须是已解压的冻结包目录，当前收到的是文件：{pkg}\n'
+            '本流程不支持直接读取 zip，请先解压后指向目录：\n'
+            '  Linux/macOS: unzip stage5_live_2015-2026.zip -d stage5_live_2015-2026\n'
+            '  Windows    : Expand-Archive stage5_live_2015-2026.zip -DestinationPath .\n'
+            '  然后：python3 decision_mechanism_analysis.py --package <解压后的目录> --outdir <输出目录>'
+        )
+    if not os.path.isdir(pkg):
+        raise SystemExit(f'冻结包目录不存在：{pkg}')
     rows = []
     labels = {r['signal_date']: r['market_state_label'] for r in
               csv.DictReader(open(os.path.join(pkg, 'market_state_labels.csv'), encoding='utf-8-sig'))}
@@ -83,14 +103,11 @@ def load_cycles(pkg):
     return df
 
 def pkg_fingerprint(pkg):
-    """冻结包指纹：zip 直接算 SHA-256；目录按相对路径排序后对 路径+SHA256+字节 清单求哈希。"""
+    """冻结包目录指纹：按相对路径排序，对"相对路径\tSHA256\t字节"清单求 SHA-256。
+    仅支持目录形态（zip 需先解压），因此不与文件形态混用口径。"""
     import hashlib
     if os.path.isfile(pkg):
-        h = hashlib.sha256()
-        with open(pkg, 'rb') as f:
-            for chunk in iter(lambda: f.read(1 << 20), b''):
-                h.update(chunk)
-        return {'type': 'zip', 'sha256': h.hexdigest(), 'bytes': os.path.getsize(pkg), 'n_files': None}
+        raise SystemExit(f'pkg_fingerprint 只接受目录，请先解压：{pkg}')
     files = sorted(f for f in glob.glob(os.path.join(pkg, '**', '*'), recursive=True) if os.path.isfile(f))
     lines, tot = [], 0
     for f in files:
@@ -103,8 +120,8 @@ def pkg_fingerprint(pkg):
     return {'type': 'dir', 'tree_sha256': tree, 'bytes': tot, 'n_files': len(files)}
 
 
-def integrity_check(pkg, df, outdir, pkg_sha_expected='989c19442657295e4336e98729912c62e333c4c881dbc5155701cf8c17cea745'):
-    """数据完整性检查：组唯一性、包指纹、预算/权重合计、字段缺失、成本核验。"""
+def integrity_check(pkg, df, outdir):
+    """数据完整性检查：组唯一性、包指纹（对固定期望值整体比对）、预算/权重合计、字段覆盖、成本核验。"""
     rows = []
     def add(item, spec, got, expect, ok):
         rows.append({'检查项': item, '口径': spec, '实测': got, '期望': expect, '结论': 'PASS' if ok else 'FAIL'})
@@ -133,12 +150,13 @@ def integrity_check(pkg, df, outdir, pkg_sha_expected='989c19442657295e4336e9872
         add(f'{lab}合计=1', f'max|Σ{kind}−1|（三资产）', f'{dev:.2e}', '≤1e-9', dev <= 1e-9)
 
     fp = pkg_fingerprint(pkg)
-    if fp['type'] == 'zip':
-        add('数据包 SHA-256', 'zip 文件 SHA-256', fp['sha256'], pkg_sha_expected, fp['sha256'] == pkg_sha_expected)
-        add('数据包字节数', 'zip 大小（字节）', fp['bytes'], 6402172, fp['bytes'] == 6402172)
-    else:
-        add('数据包文件数', '目录内文件总数', fp['n_files'], 571, fp['n_files'] == 571)
-        add('数据包目录树哈希', '相对路径+SHA256+字节 清单哈希', fp['tree_sha256'], '—（目录口径）', fp['n_files'] == 571)
+    add('数据包文件数', '解压目录内文件总数', fp['n_files'], PKG_EXPECT['n_files'],
+        fp['n_files'] == PKG_EXPECT['n_files'])
+    add('数据包总字节', '解压目录内全部文件字节数之和', fp['bytes'], PKG_EXPECT['bytes'],
+        fp['bytes'] == PKG_EXPECT['bytes'])
+    # 关键项：目录树哈希与冻结数据的固定期望值逐字符全等，而不是用文件数近似判断
+    add('数据包目录树哈希', '按"相对路径\\tSHA256\\t字节"排序清单求 SHA-256，与冻结数据固定期望值全等比对',
+        fp['tree_sha256'], PKG_EXPECT['tree_sha256'], fp['tree_sha256'] == PKG_EXPECT['tree_sha256'])
 
     n_vol = int(df.fb_vol20.notna().sum())
     add('fb_vol20 覆盖（字段修复后）', 'feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）', n_vol, 270, n_vol == 270)
