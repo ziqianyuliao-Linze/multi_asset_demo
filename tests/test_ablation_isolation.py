@@ -8,6 +8,7 @@ with::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -355,3 +356,57 @@ def test_default_path_keeps_original_record_shape(tmp_path):
         for record in records:
             assert "feedback_profile" not in record
             assert "state_layers" not in record
+
+
+# 12. --re-export must verify ablation_hash before writing anything ----------
+
+def _reexport_config(root, run_id):
+    return load_config(None, {
+        "backtest": {"start_date": "2026-06-01", "end_date": "2026-09-30"},
+        "output": {"root": str(root), "run_id": run_id},
+        "ablation": {
+            "enabled": True,
+            "arms": {"A": "S0", "B": "S1"},
+            "state_layers": {"A": [], "B": ["strategic"]},
+            "feedback_profile": "D",
+            "fallback_on_error": True,
+        },
+    })
+
+
+def _snapshot(run_dir):
+    return {
+        path.relative_to(run_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(run_dir.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _tamper_hash(path, value):
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["ablation_hash"] = value
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def test_reexport_rejects_run_config_ablation_hash_mismatch(tmp_path):
+    run_dir = tmp_path / "reexport-run-config"
+    batch.run_batch(_reexport_config(tmp_path, "reexport-run-config"))
+    _tamper_hash(run_dir / "run_config.json", "0" * 64)
+    before = _snapshot(run_dir)
+
+    with pytest.raises(ValueError, match="ablation_hash.*run_config.json"):
+        batch.reexport_run(run_dir)
+
+    assert _snapshot(run_dir) == before
+
+
+def test_reexport_rejects_state_ablation_hash_mismatch(tmp_path):
+    run_dir = tmp_path / "reexport-state"
+    batch.run_batch(_reexport_config(tmp_path, "reexport-state"))
+    _tamper_hash(run_dir / "state.json", "0" * 64)
+    before = _snapshot(run_dir)
+
+    with pytest.raises(ValueError, match="ablation_hash.*state.json"):
+        batch.reexport_run(run_dir)
+
+    assert _snapshot(run_dir) == before

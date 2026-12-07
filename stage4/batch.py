@@ -696,15 +696,30 @@ def reexport_run(run_dir, config=None, matrix_path=None, base_dir=None):
         raise ValueError("run_config 与 state 的运行模式不一致，拒绝重新导出")
 
     if config is None:
-        config = run_config.get("config") or {}
-        if not config:
+        frozen_config = run_config.get("config") or {}
+        if not frozen_config:
             raise ValueError("run_config.json 缺少冻结配置，无法重新导出")
+        config = validate_config(dict(frozen_config))
     else:
         config = validate_config(dict(config))
-        if config_hash(config) != run_config.get("config_hash"):
-            raise ValueError("重新导出配置与运行记录 config_hash 不一致")
-        if ablation_hash(config) != run_config.get("ablation_hash"):
-            raise ValueError("重新导出配置与运行记录 ablation_hash 不一致")
+
+    # Recompute both hashes from the same normalized config.  Every comparison
+    # must pass before any result file is written; otherwise a tampered
+    # run_config/state could be silently re-certified by --re-export.
+    recomputed_config_hash = config_hash(config)
+    recomputed_ablation_hash = ablation_hash(config)
+    for label, recomputed in (
+        ("config_hash", recomputed_config_hash),
+        ("ablation_hash", recomputed_ablation_hash),
+    ):
+        if recomputed != run_config.get(label):
+            raise ValueError(
+                f"重新计算的 {label} 与 run_config.json 不一致，拒绝重新导出"
+            )
+        if recomputed != state.get(label):
+            raise ValueError(
+                f"重新计算的 {label} 与 state.json 不一致，拒绝重新导出"
+            )
 
     run_groups = _run_groups(config)
 
