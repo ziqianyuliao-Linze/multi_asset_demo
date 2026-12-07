@@ -82,6 +82,86 @@ def load_cycles(pkg):
             df.loc[sub.index, f'd{kind}_stock'] = d[f'{kind}_510300']
     return df
 
+def pkg_fingerprint(pkg):
+    """冻结包指纹：zip 直接算 SHA-256；目录按相对路径排序后对 路径+SHA256+字节 清单求哈希。"""
+    import hashlib
+    if os.path.isfile(pkg):
+        h = hashlib.sha256()
+        with open(pkg, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                h.update(chunk)
+        return {'type': 'zip', 'sha256': h.hexdigest(), 'bytes': os.path.getsize(pkg), 'n_files': None}
+    files = sorted(f for f in glob.glob(os.path.join(pkg, '**', '*'), recursive=True) if os.path.isfile(f))
+    lines, tot = [], 0
+    for f in files:
+        rel = os.path.relpath(f, pkg).replace(os.sep, '/')
+        h = hashlib.sha256(open(f, 'rb').read()).hexdigest()
+        n = os.path.getsize(f)
+        lines.append(f'{rel}\t{h}\t{n}')
+        tot += n
+    tree = hashlib.sha256('\n'.join(lines).encode('utf-8')).hexdigest()
+    return {'type': 'dir', 'tree_sha256': tree, 'bytes': tot, 'n_files': len(files)}
+
+
+def integrity_check(pkg, df, outdir, pkg_sha_expected='989c19442657295e4336e98729912c62e333c4c881dbc5155701cf8c17cea745'):
+    """数据完整性检查：组唯一性、包指纹、预算/权重合计、字段缺失、成本核验。"""
+    rows = []
+    def add(item, spec, got, expect, ok):
+        rows.append({'检查项': item, '口径': spec, '实测': got, '期望': expect, '结论': 'PASS' if ok else 'FAIL'})
+
+    add('决策记录数', 'cycles/*.json 条数', len(df), 540, len(df) == 540)
+    nd = df.signal_date.nunique()
+    add('共同信号日数', '唯一 signal_date', nd, 135, nd == 135)
+
+    dup = int(df.duplicated(['signal_date', 'group']).sum())
+    add('日期×组唯一性', '同一 signal_date 同一 group 重复条数', dup, 0, dup == 0)
+    sets = df.groupby('signal_date').group.apply(lambda x: set(x))
+    ok4 = all(s == {'A', 'B', 'C', 'D'} for s in sets)
+    add('每组每日齐备', '每个信号日恰好含 A/B/C/D 各一条', f'{int(sum(s == {"A","B","C","D"} for s in sets))}/{nd}', f'{nd}/{nd}', ok4)
+
+    ok_ci, detail_ci = True, []
+    for g in GROUPS:
+        ci = df.loc[df.group == g, 'cycle_index'].sort_values().tolist()
+        if ci != list(range(1, 136)):
+            ok_ci = False
+            detail_ci.append(f'{g}: n={len(ci)}, 重复={len(ci) - len(set(ci))}')
+    add('组内 cycle_index 连续且唯一', '每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）',
+        '通过' if ok_ci else '；'.join(detail_ci), '每组 1..135', ok_ci)
+
+    for kind, lab in [('raw', '模型原始风险预算'), ('eff', '平滑后生效预算'), ('w', '决策目标资金权重')]:
+        dev = float((df[[f'{kind}_{a}' for a in ASSETS]].sum(axis=1) - 1).abs().max())
+        add(f'{lab}合计=1', f'max|Σ{kind}−1|（三资产）', f'{dev:.2e}', '≤1e-9', dev <= 1e-9)
+
+    fp = pkg_fingerprint(pkg)
+    if fp['type'] == 'zip':
+        add('数据包 SHA-256', 'zip 文件 SHA-256', fp['sha256'], pkg_sha_expected, fp['sha256'] == pkg_sha_expected)
+        add('数据包字节数', 'zip 大小（字节）', fp['bytes'], 6402172, fp['bytes'] == 6402172)
+    else:
+        add('数据包文件数', '目录内文件总数', fp['n_files'], 571, fp['n_files'] == 571)
+        add('数据包目录树哈希', '相对路径+SHA256+字节 清单哈希', fp['tree_sha256'], '—（目录口径）', fp['n_files'] == 571)
+
+    n_vol = int(df.fb_vol20.notna().sum())
+    add('fb_vol20 覆盖（字段修复后）', 'feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）', n_vol, 270, n_vol == 270)
+    n_ret = int(df.fb_ret20.notna().sum())
+    add('fb_ret20 覆盖', 'feedback.portfolio_return.d20 非空条数（B/C/D）', n_ret, 405, n_ret == 405)
+    n_cost = int(df.trade_cost.notna().sum())
+    add('trade_cost 覆盖（字段修复后）', 'trade.cost_amount 非空条数', n_cost, 540, n_cost == 540)
+
+    for g in GROUPS:
+        s = float(df[df.group == g].trade_cost.sum())
+        mj = json.load(open(os.path.join(pkg, f'metrics_{g}.json'), encoding='utf-8'))
+        ref = float(mj.get('total_cost', mj.get('cost_total')))
+        add(f'交易成本合计 {g} 组', 'Σtrade.cost_amount vs metrics total_cost', f'{s:.6f} vs {ref:.6f}',
+            '|差|≤1e-6', abs(s - ref) <= 1e-6)
+
+    t0 = pd.DataFrame(rows)
+    t0.to_csv(os.path.join(outdir, 'stats_0_完整性检查.csv'), index=False, encoding='utf-8-sig')
+    json.dump(fp, open(os.path.join(outdir, 'stats_0b_包指纹.json'), 'w'), ensure_ascii=False, indent=1)
+    print('\n表0 数据完整性：'); print(t0.to_string(index=False))
+    print('包指纹：', json.dumps(fp, ensure_ascii=False))
+    return t0
+
+
 def spearman(x, y):
     m = x.notna() & y.notna()
     if m.sum() < 10: return np.nan, int(m.sum())
@@ -92,6 +172,7 @@ def main(pkg, outdir):
     df = load_cycles(pkg)
     df.to_csv(os.path.join(outdir, 'decisions_master.csv'), index=False, encoding='utf-8-sig')
     assert len(df) == 540 and df.groupby('signal_date').size().eq(4).all()
+    integrity_check(pkg, df, outdir)
 
     # ── 表1 模型状态 × 风险预算（raw，四组分别+合并） ──
     t1 = df.groupby(['group', 'model_state']).agg(
@@ -339,6 +420,18 @@ def main(pkg, outdir):
                      '块bootstrap p': round(p, 4), 'Wilcoxon p': round(wp, 6) if wp is not None else None})
     t12 = pd.DataFrame(rows)
     t12.to_csv(os.path.join(outdir, 'stats_12_D组配对检验.csv'), index=False, encoding='utf-8-sig')
+
+    # ── 表12b Bootstrap 块长敏感性（块长 6/12/24 期 = 半年/一年/两年） ──
+    rows = []
+    for blk in (6, 12, 24):
+        for other in ['A', 'B', 'C']:
+            pair = (piv_l1['D'] - piv_l1[other]).dropna().values
+            o, lo, hi, p = block_boot(pair, blk=blk)
+            rows.append({'块长(期)': blk, '比较': f'D-{other}', 'n期': len(pair), '均值差': round(o, 4),
+                         '95%CI下': round(lo, 4), '95%CI上': round(hi, 4), '块bootstrap p': round(p, 4)})
+    t12b = pd.DataFrame(rows)
+    t12b.to_csv(os.path.join(outdir, 'stats_12b_块长敏感性.csv'), index=False, encoding='utf-8-sig')
+    print('\n表12b 块长敏感性：'); print(t12b.to_string(index=False))
     print('\n表9 三环节：'); print(t9.to_string(index=False))
     print('\n表10 意图强度：'); print(t10.to_string(index=False))
     print('\n表11 D组距离：'); print(t11.to_string(index=False))

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """2号 · 生成决策机制分析交付物（v2，第六阶段补充研究）：统计表xlsx + 报告docx"""
-import pandas as pd, numpy as np, json, os
+import pandas as pd, numpy as np, json, os, argparse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils.dataframe import dataframe_to_rows
@@ -10,11 +10,13 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
-D = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
 PKG_SHA = '989c19442657295e4336e98729912c62e333c4c881dbc5155701cf8c17cea745'
+ASSETS = ['510300', '511010', '518880']
+GROUPS = ['A', 'B', 'C', 'D']
 
-def load():
-    df = pd.read_csv(f'{D}/decisions_master.csv')
+def load(indir):
+    df = pd.read_csv(os.path.join(indir, 'decisions_master.csv'))
     files = {
         't1': 'stats_1_模型状态与风险预算.csv', 't2': 'stats_2_系统标签与模型状态交叉.csv',
         't2b': 'stats_2b_粗一致率.csv', 't3': 'stats_3_战略战术代理与预算.csv',
@@ -23,14 +25,17 @@ def load():
         't7': 'stats_7_反馈触发响应.csv', 't9': 'stats_9_三环节差异分解.csv',
         't10': 'stats_10_意图强度与环比.csv', 't11': 'stats_11_D组距离变化.csv',
         't12': 'stats_12_D组配对检验.csv'}
-    t = {k: pd.read_csv(f'{D}/{v}') for k, v in files.items()}
+    t = {k: pd.read_csv(os.path.join(indir, v)) for k, v in files.items()}
     t['t8'] = pd.DataFrame([(k, str(v) if isinstance(v, (list, dict)) else v)
-                            for k, v in json.load(open(f'{D}/stats_8_补充.json')).items()],
+                            for k, v in json.load(open(os.path.join(indir, 'stats_8_补充.json'))).items()],
                            columns=['指标', '值'])
+    t['t0'] = pd.read_csv(os.path.join(indir, 'stats_0_完整性检查.csv'))
+    t['t12b'] = pd.read_csv(os.path.join(indir, 'stats_12b_块长敏感性.csv'))
+    t['pkg'] = json.load(open(os.path.join(indir, 'stats_0b_包指纹.json')))
     return df, t
 
 # ───────────────────────── XLSX ─────────────────────────
-def build_xlsx(df, t):
+def build_xlsx(df, t, ck, outdir):
     wb = Workbook(); wb.remove(wb.active)
     head_fill = PatternFill('solid', fgColor='1F4E79')
     head_font = Font(color='FFFFFF', bold=True, size=10)
@@ -70,10 +75,12 @@ def build_xlsx(df, t):
         ['API调用', '本分析0次；全部离线读取冻结包'],
         ['生成脚本', 'decision_mechanism_analysis.py / make_charts.py / build_deliverables.py'],
         ['主表列说明', '决策主表540为56列中的55列；decision_summary 全文未放入表内，见 decisions_master.csv 的 summary 列'],
+        ['运行口径', '本版产物由 --dir 指定的分析目录离线生成；数据包为目录形态时，完整性检查记录 571 文件、目录树清单哈希（见表0）；原始 zip 包 SHA-256 为 ' + PKG_SHA],
     ], columns=['项目', '说明'])
     ws = sheet('说明', info); ws.column_dimensions['B'].width = 110
     for row in ws.iter_rows(min_row=2):
         row[1].alignment = Alignment(wrap_text=True, vertical='top')
+    sheet('表0_数据完整性', t['t0'])
     sheet('决策主表540', df.drop(columns=['summary']))
     sheet('表1_状态与预算', t['t1'])
     sheet('表2_状态交叉', t['t2'].merge(t['t2b'], on='group', how='left'))
@@ -88,7 +95,9 @@ def build_xlsx(df, t):
     sheet('表10_意图强度', t['t10'])
     sheet('表11_D组距离', t['t11'])
     sheet('表12_D组配对检验', t['t12'])
-    wb.save(f'{D}/2号_决策差异统计表_20261205.xlsx')
+    sheet('表12b_块长敏感性', t['t12b'])
+    sheet('表13_报告数字核对', ck)
+    wb.save(os.path.join(outdir, '2号_决策差异统计表_20261205.xlsx'))
 
 # ───────────────────────── DOCX helpers ─────────────────────────
 def set_font(run, size=10.5, bold=False, color=None):
@@ -127,8 +136,225 @@ def fig(doc, path, caption, width=15.5):
     p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(p.add_run(caption), 9, False, (89, 89, 89))
 
+def report_metrics(df, t):
+    """报告正文所需数字的最新计算（直接由 decisions_master 重算，不读 stats_*）。"""
+    from scipy.stats import spearmanr
+    def sp(x, y):
+        m = x.notna() & y.notna()
+        return float(spearmanr(x[m].values, y[m].values).statistic)
+    M = {}
+    M['rho_ma'] = sp(df.ma_gap_120d, df.raw_510300)
+    M['rho_mom'] = sp(df.mom_60d, df.raw_510300)
+    M['rho_pmi'] = sp(df.pmi, df.raw_510300)
+    M['rho_vol'] = sp(df.vol_20d_ann, df.raw_510300)
+    M['rho_lpr'] = sp(df.lpr_chg_12m, df.raw_510300)
+    M['rho_ma_b'] = sp(df.ma_gap_120d, df.raw_511010)
+    M['rho_mom_b'] = sp(df.mom_60d, df.raw_511010)
+    M['rho_pmi_b'] = sp(df.pmi, df.raw_511010)
+    piv = df.pivot(index='signal_date', columns='group', values='model_state')
+    M['n_dates'] = int(df.signal_date.nunique())
+    M['state_same'] = int((piv.nunique(axis=1) == 1).sum())
+    pivr = df.pivot(index='signal_date', columns='group', values='raw_510300')
+    _same = np.ones(len(pivr), dtype=bool)
+    for _a in ASSETS:
+        _p = df.pivot(index='signal_date', columns='group', values=f'raw_{_a}')
+        _same &= (_p.nunique(axis=1) == 1).values
+    M['raw_same'] = int(_same.sum())
+    M['range_mean'] = float((pivr.max(axis=1) - pivr.min(axis=1)).mean())
+    M['range_max'] = float((pivr.max(axis=1) - pivr.min(axis=1)).max())
+    d = pivr.D - pivr.A
+    M['d_lt_a'], M['d_gt_a'], M['d_eq_a'] = int((d < 0).sum()), int((d > 0).sum()), int((d == 0).sum())
+    # 组间 L1
+    for kind in ('raw', 'eff', 'w'):
+        pv = {a: df.pivot(index='signal_date', columns='group', values=f'{kind}_{a}') for a in ASSETS}
+        for g1, g2 in [('A', 'B'), ('A', 'C'), ('A', 'D'), ('B', 'C'), ('B', 'D'), ('C', 'D')]:
+            M[f'{kind}_l1_{g1}{g2}'] = float(np.mean(sum((pv[a][g1] - pv[a][g2]).abs() for a in ASSETS)))
+    # 环比/意图/Δeff
+    for g in GROUPS:
+        s = df[df.group == g].sort_values('signal_date').reset_index(drop=True)
+        circ = np.array([sum(abs(s.loc[i, f'raw_{a}'] - s.loc[i - 1, f'raw_{a}']) for a in ASSETS) for i in range(1, len(s))])
+        intent = np.array([sum(abs(s.loc[i, f'raw_{a}'] - s.loc[i - 1, f'eff_{a}']) for a in ASSETS) for i in range(1, len(s))])
+        deff = np.array([sum(abs(s.loc[i, f'eff_{a}'] - s.loc[i - 1, f'eff_{a}']) for a in ASSETS) for i in range(1, len(s))])
+        M[f'circ_{g}'], M[f'intent_{g}'], M[f'deff_{g}'] = float(circ.mean()), float(intent.mean()), float(deff.mean())
+        M[f'ratio_{g}'] = float(np.mean([x / y for x, y in zip(deff, intent) if y > 1e-12]))
+    # 状态切换期
+    for g in ['A', 'D']:
+        s = df[df.group == g].sort_values('signal_date')
+        ch = s.model_state.ne(s.model_state.shift())
+        M[f'switch_on_{g}'] = float(s.loc[ch, 'draw_L1'].mean())
+        M[f'switch_off_{g}'] = float(s.loc[~ch & s.draw_L1.notna(), 'draw_L1'].mean())
+    # 状态结构
+    for g in GROUPS:
+        vc = df[df.group == g].model_state.value_counts()
+        M[f'st_{g}_n'] = int(vc.get('normal', 0)); M[f'st_{g}_e'] = int(vc.get('risk_elevated', 0)); M[f'st_{g}_t'] = int(vc.get('risk_transition', 0))
+        M[f'conf_{g}'] = float(df[df.group == g].confidence.mean())
+        M[f'w_bond_{g}'] = float(df[df.group == g].w_511010.mean())
+        M[f'w_stock_{g}'] = float(df[df.group == g].w_510300.mean())
+        M[f'w_gold_{g}'] = float(df[df.group == g].w_518880.mean())
+        M[f'turn_{g}'] = float(df[df.group == g].trade_turnover.mean())
+        M[f'cost_{g}'] = float(df[df.group == g].trade_cost.sum())
+    # 状态×预算
+    _A = df[df.group == 'A']
+    for st in ['normal', 'risk_elevated']:
+        M[f'raw_stock_{st}'] = float(_A[_A.model_state == st].raw_510300.mean())
+    # 交叉
+    M['elev_roff'] = int(((df.model_state == 'risk_elevated') & (df.system_label == 'risk_off')).sum())
+    M['elev_n'] = int((df.model_state == 'risk_elevated').sum())
+    M['norm_neutral'] = int(((df.model_state == 'normal') & (df.system_label == 'neutral')).sum())
+    M['norm_ron'] = int(((df.model_state == 'normal') & (df.system_label == 'risk_on')).sum())
+    _agree = {'risk_on': 'normal', 'risk_off': 'risk_elevated', 'neutral': 'risk_transition'}
+    for g in GROUPS:
+        s = df[df.group == g]
+        M[f'crude_{g}'] = float((s.model_state == s.system_label.map(_agree)).mean() * 100)
+    # 代理条件差值
+    def diff_pp(col):
+        return float((df[df[col] == True].raw_510300.mean() - df[df[col] == False].raw_510300.mean()) * 100)
+    M['pp_pmi'], M['pp_lpr'], M['pp_shibor'], M['pp_trend'], M['pp_vol'] = \
+        diff_pp('pmi_expansion'), diff_pp('lpr_easing'), diff_pp('shibor_loosening'), diff_pp('trend_up'), diff_pp('high_vol')
+    # C 组反馈
+    C = df[df.group == 'C'].sort_values('signal_date')
+    tv = C.trig_vol.astype(str).str.lower() == 'true'
+    td = C.trig_dd.astype(str).str.lower() == 'true'
+    M['c_vol_n'] = int(tv.sum()); M['c_vol_trig'] = float(C[tv].raw_510300.mean()); M['c_vol_no'] = float(C[tv == False].raw_510300.mean())
+    M['c_vol_dstock'] = float(C[tv].draw_stock.mean()); M['c_vol_dn'] = int(C[tv].draw_stock.notna().sum())
+    M['c_dd_n'] = int(td.sum()); M['c_dd_dn'] = int(C[td].draw_stock.notna().sum()); M['c_dd_dstock'] = float(C[td].draw_stock.mean())
+    m = C[['fb_dd', 'draw_stock']].dropna(); M['rho_dd_draw'] = float(spearmanr(m.fb_dd.values, m.draw_stock.values).statistic)
+    M['c_corr_n'] = int((C.trig_corr.astype(str).str.lower() == 'true').sum())
+    # D 组偏差
+    D = df[df.group == 'D'].sort_values('signal_date')
+    for a in ASSETS:
+        dd = D[f'raw_{a}'].diff()
+        m = D[f'dev_{a}'].notna() & dd.notna()
+        M[f'rho_dev_{a}'] = float(spearmanr(D.loc[m, f'dev_{a}'].values, dd[m].values).statistic)
+    b, db = D['dev_511010'], D['raw_511010'].diff()
+    M['dev_gt_n'] = int((b > 0.05).sum()); M['dev_gt_up'] = int(((b > 0.05) & (db > 0)).sum())
+    M['dev_lt_n'] = int((b < -0.05).sum()); M['dev_lt_cmp'] = int(((b < -0.05) & db.notna()).sum()); M['dev_lt_dn'] = int(((b < -0.05) & (db < 0)).sum())
+    # 距离
+    s = D.reset_index(drop=True); old, new, imp, n = [], [], 0, 0
+    for a in ASSETS:
+        o_, n_, i_, c_ = [], [], 0, 0
+        for i in range(1, len(s)):
+            rc = s.loc[i, f'rc_{a}']
+            if pd.isna(rc): continue
+            o = s.loc[i - 1, f'eff_{a}']; nn = s.loc[i, f'raw_{a}']
+            o_.append(abs(o - rc)); n_.append(abs(nn - rc)); c_ += 1; i_ += abs(nn - rc) < abs(o - rc)
+        M[f'dist_old_{a}'], M[f'dist_new_{a}'], M[f'dist_imp_{a}'] = float(np.mean(o_)), float(np.mean(n_)), i_ / c_
+    # 配对检验（从 stats 表读，bootstrap 已固定种子）
+    return M
+
+
+def build_claims(df, t, M):
+    from scipy.stats import spearmanr
+    t9, t10, t11, t12, t5b = t['t9'], t['t10'], t['t11'], t['t12'], t['t5b']
+    v5b = dict(zip(t5b.iloc[:, 0].astype(str), t5b.iloc[:, 1]))
+    g9 = {(r['组对']): r for _, r in t9.iterrows()}
+    v10 = {r['group']: r for _, r in t10.iterrows()}
+    v12 = {r['比较']: r for _, r in t12.iterrows()}
+    v11 = {str(int(float(r['资产']))): r for _, r in t11.iterrows()}
+    rows = []
+    def c(name, reported, calc, dec, src):
+        v = round(float(calc), dec); rp = float(reported)
+        ok = abs(v - rp) <= 10 ** (-dec) / 2 + 1e-9
+        rows.append({'项目': name, '报告采用值': rp, '最新计算值': round(float(calc), 6),
+                     '显示精度': dec, '按精度比对': v, '差异': round(float(calc) - rp, 6),
+                     '数据来源': src, '结论': 'PASS' if ok else 'FAIL'})
+    # 摘要
+    c('Spearman 股票预算~120日均线缺口', 0.741, M['rho_ma'], 3, 'df 重算')
+    c('Spearman 股票预算~60日动量', 0.706, M['rho_mom'], 3, 'df 重算')
+    c('Spearman 股票预算~PMI', 0.363, M['rho_pmi'], 3, 'df 重算')
+    c('四组状态完全一致占比(%)', 65.2, M['state_same'] / M['n_dates'] * 100, 1, 'df 重算')
+    c('raw 预算完全一致期数', 4, M['raw_same'], 0, 'df 重算')
+    c('平滑环节压缩下限', 1.34, min(float(g9[p]['平滑环节压缩(raw→eff)']) for p in g9), 2, '表9')
+    c('平滑环节压缩上限', 1.53, max(float(g9[p]['平滑环节压缩(raw→eff)']) for p in g9), 2, '表9')
+    c('求解环节压缩下限', 4.18, min(float(g9[p]['求解环节压缩(eff→w)']) for p in g9), 2, '表9')
+    c('求解环节压缩上限', 4.35, max(float(g9[p]['求解环节压缩(eff→w)']) for p in g9), 2, '表9')
+    c('总压缩下限', 5.60, min(float(g9[p]['总压缩(raw→w)']) for p in g9), 2, '表9')
+    c('总压缩上限', 6.61, max(float(g9[p]['总压缩(raw→w)']) for p in g9), 2, '表9')
+    c('D组环比L1均值', 0.0831, M['circ_D'], 4, 'df 重算/表10')
+    c('A/B/C 环比最小值', 0.152, min(M[f'circ_{g}'] for g in 'ABC'), 3, 'df 重算/表10')
+    c('A/B/C 环比最大值', 0.157, max(M[f'circ_{g}'] for g in 'ABC'), 3, 'df 重算/表10')
+    for pair, lo, hi in [('D-A', 0.093, 0.042), ('D-B', 0.095, 0.050), ('D-C', 0.097, 0.036)]:
+        c(f'{pair} 95%CI 下限', -lo, float(v12[pair]['95%CI下']), 3, '表12')
+        c(f'{pair} 95%CI 上限', -hi, float(v12[pair]['95%CI上']), 3, '表12')
+    c('D组偏差相关最小值', 0.399, min(M[f'rho_dev_{a}'] for a in ASSETS), 3, 'df 重算')
+    c('D组偏差相关最大值', 0.461, max(M[f'rho_dev_{a}'] for a in ASSETS), 3, 'df 重算')
+    c('距离缩小占比 股票(%)', 56.0, M['dist_imp_510300'] * 100, 1, '表11')
+    c('距离缩小占比 债券(%)', 51.5, M['dist_imp_511010'] * 100, 1, '表11')
+    c('距离缩小占比 黄金(%)', 48.5, M['dist_imp_518880'] * 100, 1, '表11')
+    c('C组波动预警触发期股票预算', 0.3436, M['c_vol_trig'], 4, 'df 重算')
+    c('C组波动预警未触发股票预算', 0.3939, M['c_vol_no'], 4, 'df 重算')
+    c('触发期低于未触发期(pp)', 5.0, (M['c_vol_no'] - M['c_vol_trig']) * 100, 1, 'df 重算')
+    c('回撤水平与环比相关', -0.030, M['rho_dd_draw'], 3, 'df 重算')
+    # 表1/表2/表3
+    c('risk_elevated 期股票预算', 0.3056, M['raw_stock_risk_elevated'], 4, 'df 重算/表1')
+    c('normal 期股票预算', 0.4396, M['raw_stock_normal'], 4, 'df 重算/表1')
+    c('两者差(pp)', 13.4, (M['raw_stock_normal'] - M['raw_stock_risk_elevated']) * 100, 1, 'df 重算/表1')
+    c('Spearman 股票预算~20日年化波动', -0.254, M['rho_vol'], 3, 'df 重算')
+    c('Spearman 股票预算~LPR12月变动', 0.130, M['rho_lpr'], 3, 'df 重算')
+    c('Spearman 债券预算~120日均线缺口', -0.709, M['rho_ma_b'], 3, 'df 重算')
+    c('Spearman 债券预算~60日动量', -0.647, M['rho_mom_b'], 3, 'df 重算')
+    c('Spearman 债券预算~PMI', -0.295, M['rho_pmi_b'], 3, 'df 重算')
+    c('趋势向上条件差(pp)', 10.3, M['pp_trend'], 1, 'df 重算/表3')
+    c('PMI 扩张条件差(pp)', 4.5, M['pp_pmi'], 1, 'df 重算/表3')
+    c('LPR 下行条件差(pp)', -2.7, M['pp_lpr'], 1, 'df 重算/表3')
+    c('SHIBOR 下行条件差(pp)', -1.7, M['pp_shibor'], 1, 'df 重算/表3')
+    c('高波动条件差(pp)', -4.5, M['pp_vol'], 1, 'df 重算/表3')
+    # 状态分布与交叉
+    for g, vals in [('A', (70, 41, 24)), ('B', (73, 30, 32)), ('C', (61, 44, 30)), ('D', (60, 41, 34))]:
+        c(f'{g}组 normal 期数', vals[0], M[f'st_{g}_n'], 0, 'df 重算')
+        c(f'{g}组 risk_elevated 期数', vals[1], M[f'st_{g}_e'], 0, 'df 重算')
+        c(f'{g}组 risk_transition 期数', vals[2], M[f'st_{g}_t'], 0, 'df 重算')
+    for g, v in [('A', 0.734), ('B', 0.725), ('C', 0.721), ('D', 0.735)]:
+        c(f'{g}组平均置信度', v, M[f'conf_{g}'], 3, 'df 重算')
+    c('risk_elevated→risk_off 条数', 130, M['elev_roff'], 0, 'df 重算')
+    c('risk_elevated→risk_off 占比(%)', 83.3, M['elev_roff'] / M['elev_n'] * 100, 1, 'df 重算')
+    c('normal→neutral 条数', 168, M['norm_neutral'], 0, 'df 重算')
+    c('normal→risk_on 条数', 82, M['norm_ron'], 0, 'df 重算')
+    for g, v in [('A', 53.3), ('B', 51.1), ('C', 48.1), ('D', 45.9)]:
+        c(f'{g}组粗一致率(%)', v, M[f'crude_{g}'], 1, 'df 重算')
+    c('A-D 组间 raw L1', 0.1233, M['raw_l1_AD'], 4, 'df 重算/表9')
+    c('A-C 组间 raw L1', 0.0990, M['raw_l1_AC'], 4, 'df 重算/表9')
+    c('A-B 组间 raw L1', 0.0840, M['raw_l1_AB'], 4, 'df 重算/表9')
+    c('D 股票预算低于 A 的期数', 69, M['d_lt_a'], 0, 'df 重算')
+    c('D 高于 A 的期数', 46, M['d_gt_a'], 0, 'df 重算')
+    c('D 等于 A 的期数', 20, M['d_eq_a'], 0, 'df 重算')
+    # 表6 相关
+    c('股票预算组间极差均值', 0.0817, M['range_mean'], 4, 'df 重算/表5b')
+    c('股票预算组间极差最大', 0.21, round(M['range_max'], 2), 2, 'df 重算/表5b')
+    c('A组状态切换期 raw L1', 0.2149, M['switch_on_A'], 4, 'df 重算/表8')
+    c('A组状态不变期 raw L1', 0.1177, M['switch_off_A'], 4, 'df 重算/表8')
+    c('D组状态切换期 raw L1', 0.0864, M['switch_on_D'], 4, 'df 重算/表8')
+    c('D组状态不变期 raw L1', 0.0808, M['switch_off_D'], 4, 'df 重算/表8')
+    c('A组单期换手(%)', 1.55, M['turn_A'] * 100, 2, 'df 重算/表6')
+    c('D组单期换手(%)', 1.29, M['turn_D'] * 100, 2, 'df 重算/表6')
+    c('D组成本较A下降(%)', 17.71, (1 - M['cost_D'] / M['cost_A']) * 100, 2, 'df 重算')
+    # 表7 / D 反馈
+    c('C组波动预警期数', 28, M['c_vol_n'], 0, 'df 重算')
+    c('触发期股票预算平均下调', -0.0378, M['c_vol_dstock'], 4, 'df 重算')
+    c('触发期有环比数据期数', 27, M['c_vol_dn'], 0, 'df 重算')
+    c('C组回撤预警期数', 46, M['c_dd_n'], 0, 'df 重算')
+    c('回撤预警有环比期数', 45, M['c_dd_dn'], 0, 'df 重算')
+    c('回撤预警期股票预算平均变动', 0.0042, M['c_dd_dstock'], 4, 'df 重算')
+    c('C组相关性预警期数', 7, M['c_corr_n'], 0, 'df 重算')
+    c('D组债券偏差>0.05 期数', 10, M['dev_gt_n'], 0, 'df 重算')
+    c('其中上调债券预算期数', 8, M['dev_gt_up'], 0, 'df 重算')
+    c('D组债券偏差<-0.05 期数', 16, M['dev_lt_n'], 0, 'df 重算')
+    c('其中可比环比期数', 15, M['dev_lt_cmp'], 0, 'df 重算')
+    c('其中下调债券预算期数', 8, M['dev_lt_dn'], 0, 'df 重算')
+    # 权重结构
+    c('债券资金权重下限(%)', 81.2, min(M[f'w_bond_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('债券资金权重上限(%)', 81.3, max(M[f'w_bond_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('股票资金权重下限(%)', 9.0, min(M[f'w_stock_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('股票资金权重上限(%)', 9.4, max(M[f'w_stock_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('黄金资金权重下限(%)', 9.3, min(M[f'w_gold_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('黄金资金权重上限(%)', 9.8, max(M[f'w_gold_{g}'] for g in GROUPS) * 100, 1, 'df 重算')
+    c('组间 raw L1 下限', 0.084, min(M[f'raw_l1_{p}'] for p in ['AB', 'AC', 'AD', 'BC', 'BD', 'CD']), 3, '表9')
+    c('组间 raw L1 上限', 0.127, max(M[f'raw_l1_{p}'] for p in ['AB', 'AC', 'AD', 'BC', 'BD', 'CD']), 3, '表9')
+    return pd.DataFrame(rows)
+
+
 # ───────────────────────── DOCX ─────────────────────────
-def build_docx(df, t):
+def build_docx(df, t, ck, indir, outdir):
     doc = Document()
     sec = doc.sections[0]
     sec.left_margin = sec.right_margin = Cm(2.2); sec.top_margin = sec.bottom_margin = Cm(2.2)
@@ -137,7 +363,7 @@ def build_docx(df, t):
     p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(p.add_run('第六阶段补充研究 · 基于第五阶段 540 条真实决策 · 2号（数据与核验）'), 11, False, (89, 89, 89))
     p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    set_font(p.add_run('2026年12月6日 · 冻结结果包离线读取，零 API 调用'), 10, False, (89, 89, 89))
+    set_font(p.add_run('2026年12月7日定稿 · 冻结结果包离线读取，零 API 调用'), 10, False, (89, 89, 89))
 
     heading(doc, '摘要')
     for s in [
@@ -165,6 +391,13 @@ def build_docx(df, t):
             f"{r['环比-意图差']:+.4f}"] for _, r in t['t10'].iterrows()])
 
     para(doc, '字段口径修正：表内fb_vol20取自feedback.portfolio_volatility.d20（组合20日年化波动率，仅C/D组有，270条），trade_cost取自trade.cost_amount。四组交易成本合计为1759.316/1779.142/1784.685/1447.734元，与metrics_A~D.json的total_cost逐一吻合，可作为字段提取正确性的交叉验证。')
+    para(doc, '在生成任何统计量之前，先对输入做一轮完整性检查（表0），共17项，全部通过：', bold=True)
+    para(doc, '（a）样本结构：540条记录、135个共同信号日；同一 signal_date×group 无重复，每个信号日恰好含 A/B/C/D 各一条，每组 cycle_index 均为 1–135 连续且唯一。')
+    para(doc, '（b）数据包指纹：目录形态下 571 个文件、按"相对路径+SHA-256+字节"排序清单求得目录树哈希；原始 zip 包 SHA-256 仍为 989c1944…745。两种口径分别记录于表0与 stats_0b_包指纹.json，引用时须注明口径。')
+    para(doc, '（c）合计约束：三资产 raw、eff、权重逐期合计与 1 的最大偏差分别为 0、1.1e-16、2.2e-16，均在 1e-9 以内。')
+    para(doc, '（d）字段修复后覆盖与成本核验：fb_vol20 非空 270 条（仅 C/D 有波动率反馈）、fb_ret20 非空 405 条（B/C/D）、trade_cost 非空 540 条；四组交易成本合计 1759.316/1779.142/1784.685/1447.734 元，与 metrics_A~D.json 的 total_cost 差均 ≤1e-6。')
+    para(doc, f'（e）版本一致性：正文出现的全部硬编码数字（共{len(ck)}项）在每次生成时与最新计算结果逐项比对，结果写入表13；任一不符即中止生成，避免报告与代码版本错配。')
+
 
     heading(doc, '二、战略/战术证据与股票风险预算的关联')
     para(doc, '表1给出模型三种市场状态下的平均预算（A组示例，全组见统计表）。状态判断与预算方向一致：risk_elevated期股票预算均值0.3056，较normal期0.4396低13.4个百分点，债券预算相应抬升，四组方向一致。')
@@ -178,8 +411,8 @@ def build_docx(df, t):
             f"{r['stock_rb_false']:.4f}", f"{r['diff_stock']*100:+.2f}"] for _, r in t3a.iterrows()])
     para(doc, '连续证据与股票预算的Spearman相关：均线缺口0.741、60日动量0.706、PMI 0.363、20日波动−0.254、LPR12月变动0.130；债券预算方向镜像（均线缺口−0.709、动量−0.647、PMI−0.295）。')
     para(doc, '解读需克制三点：其一，趋势向上条件成立时股票预算平均高10.3个百分点，在全部代理条件中差值最大，说明模型决策与战术趋势的同步性更强；但这只是关联，不能说明模型"依据"趋势指标定预算。其二，战略景气（PMI扩张）对应股票预算高4.5个百分点，方向符合直觉但幅度有限，且PMI与动量本身相关（景气改善期往往伴随趋势上行），战略层的独立贡献无法从本数据中分离，须待消融实验。其三，LPR下行期股票预算反而低2.7个百分点，并非模型误判：宽松周期多与增长偏弱同步，模型实际对应的是增长状态而非利率本身。以上均为观察性关联。')
-    fig(doc, f'{D}/fig2_状态与预算.png', '图2 模型市场状态与三资产风险预算（按组）')
-    fig(doc, f'{D}/fig3_状态代理与预算.png', '图3 战略/战术代理条件与股票风险预算')
+    fig(doc, os.path.join(indir, 'fig2_状态与预算.png'), '图2 模型市场状态与三资产风险预算（按组）')
+    fig(doc, os.path.join(indir, 'fig3_状态代理与预算.png'), '图3 战略/战术代理条件与股票风险预算')
 
     heading(doc, '三、四组决策差异及其沿流程的衰减')
     para(doc, '状态判断分布（normal/risk_elevated/risk_transition）：A组70/41/24，B组73/30/32，C组61/44/30，D组60/41/34；同一期四组判断完全一致的有88/135期（65.2%）。平均置信度A 0.734、B 0.725、C 0.721、D 0.735。')
@@ -192,8 +425,8 @@ def build_docx(df, t):
             f"{r['总压缩(raw→w)']:.2f}×"] for _, r in t9.iterrows()])
     para(doc, '这一分解修正了"差异主要由求解器压缩"的表述：两级都在起作用，且求解环节贡献更大。平滑环节把组间差异压低1.34–1.53倍（因为各组生效预算被自身历史锚定，单期差异只有一半进入生效值）；求解环节再把0.058–0.095的预算差异压到0.013–0.023，压缩4.18–4.35倍。两者相乘即总压缩5.60–6.61倍。因此完整表述应为：组间预算分歧在"平滑"与"风险预算求解"两个环节连续衰减，其中求解环节承担主要部分。')
     para(doc, '另外，反馈越完整的组与A组差异越大（A–D 0.1233 > A–C 0.0990 > A–B 0.0840），说明反馈信息确实改变了模型预算；D组股票预算低于A组69期、高于46期、相等20期，方向上D整体略偏保守。')
-    fig(doc, f'{D}/fig1_股票预算时序.png', '图1 四组原始股票风险预算时序')
-    fig(doc, f'{D}/fig5_差异压缩.png', '图5 预算差异经平滑与求解两级衰减')
+    fig(doc, os.path.join(indir, 'fig1_股票预算时序.png'), '图1 四组原始股票风险预算时序')
+    fig(doc, os.path.join(indir, 'fig5_差异压缩.png'), '图5 预算差异经平滑与求解两级衰减')
 
     heading(doc, '四、决策趋同与调整幅度')
     para(doc, '趋同证据：四组raw预算完全相同的有4期（2018-10-31、2018-11-30、2022-03-31、2024-01-31）；股票预算组间极差均值0.0817（最大0.21）。趋同主要出现在市场信号明确期，如2018-10股市下行时四组一致给出0.30/0.45/0.25。')
@@ -207,9 +440,16 @@ def build_docx(df, t):
     table(doc, ['比较', '配对数', '均值差', '95%CI下', '95%CI上', '块bootstrap p', 'Wilcoxon p'],
           [[r['比较'], int(r['n期']), f"{r['均值差']:.4f}", f"{r['95%CI下']:.4f}", f"{r['95%CI上']:.4f}",
             f"{r['块bootstrap p']:.4f}", ("p<0.001" if r['Wilcoxon p'] < 1e-3 else f"{r['Wilcoxon p']:.2e}")] for _, r in t12.iterrows()])
+    para(doc, '块长的选择依据：本次为月度调仓，块长取 12 期（约一年），一是覆盖一个完整的政策/季节性周期，尽量保留同一块内的自相关与波动聚集；二是与 3 号在换手与成本检验中采用的块长口径保持一致，便于横向比较。为检验块长敏感性，另用 6 期（半年）与 24 期（两年）重算（表12b）：三组配对的均值差完全不变（分别为−0.0687、−0.0736、−0.0707），95%区间随块长变宽或变窄但始终不含 0，结论对块长不敏感。')
+    t12b = t['t12b']
+    table(doc, ['块长(期)', '比较', 'n期', '均值差', '95%CI下', '95%CI上', '块bootstrap p'],
+          [[int(r['块长(期)']), r['比较'], int(r['n期']), f"{r['均值差']:.4f}", f"{r['95%CI下']:.4f}",
+            f"{r['95%CI上']:.4f}", f"{r['块bootstrap p']:.4f}"] for _, r in t12b.iterrows()])
+    para(doc, '需要说明：Wilcoxon 符号秩检验假设样本独立，本数据为时间序列（逐期配对、存在自相关），该检验未处理时间依赖，仅作为方向一致性的辅助参考；区间估计与 p 值以块 bootstrap 为准。')
+
     para(doc, '块长12期（约一年）的配对块bootstrap与Wilcoxon符号秩检验结论一致：D组相对A/B/C的环比调整幅度小0.069–0.074（区间估计下限约−0.093至−0.095，上限约−0.042至−0.050），95%区间均不含0。差异的经济含义是：D组每期平均调整三资产预算合计约7个百分点，A/B/C约15个百分点。')
     para(doc, '机制层面有两点可解释这一差异：（1）0.5系数平滑使生效预算变动恒为意图强度的一半（实测比值0.5000），因此各组生效变动都约为其意图的一半，D组绝对值仍最低（0.0407 vs 0.070–0.072）。（2）状态切换期A组调整明显放大（0.2149 vs 不变期0.1177），D组几乎不受切换影响（0.0864 vs 0.0808）——即D组的稳定性主要体现为"状态切换时不放大动作"。这一现象与结项报告中D组换手1.29%（其余1.55%–1.57%）、成本较A低17.71%的证据方向一致；但状态切换期差异未单独做检验，属描述性观察。')
-    fig(doc, f'{D}/fig4_调整幅度.png', '图4 四组预算环比调整幅度分布')
+    fig(doc, os.path.join(indir, 'fig4_调整幅度.png'), '图4 四组预算环比调整幅度分布')
 
     heading(doc, '五、反馈信息的响应：方向与幅度')
     para(doc, 'C组（回撤/波动/相关性预警）：波动率预警触发的28期中，股票预算均值0.3436，低于未触发期的0.3939（差5.0个百分点），触发当期股票预算平均下调0.0378（其中27期有环比数据）。回撤预警触发的46期中，有环比数据的45期股票预算平均变动+0.0042，方向与幅度都不明显。回撤水平与股票预算环比变动的相关仅−0.030（精确值−0.0299）。相关性预警仅7期，样本太少，不作解读。')
@@ -222,7 +462,7 @@ def build_docx(df, t):
             f"{r['均值变化']:+.4f}", int(r['距离缩小期数']), f"{r['缩小占比']:.1%}"] for _, r in t11.iterrows()])
     para(doc, '结果只在股票上略偏向缩小（56.0%），债券51.5%、黄金48.5%基本等同于随机。因此更准确的表述是：D组的预算调整方向与风险偏差一致（偏差大的资产倾向被调向实际贡献一侧），但调幅不足以系统性地缩小距离，且原报告所称的"锚定已实现风险贡献"是对该方向性的解读，不构成收敛证据，也不应作为D组风险结构改善的因果解释。结项报告中D组风险结构改善（平均最大风险贡献下降2.88个百分点）是独立的绩效层证据，本报告不声称已从决策层解释其成因。')
     para(doc, '另需说明一处易误读的表述：D组决策摘要中的"上调/下调"以实际风险贡献为参照，而非以上期预算为参照。例如2016-12-30债券实际风险贡献0.5638，模型给出0.42，摘要称"下调债券预算"，但相对上期raw 0.36实为上调。按环比口径解读D组行为时须注意这一参照系差异。')
-    fig(doc, f'{D}/fig6_D组偏差响应.png', '图6 D组债券预算偏差与调整方向（同号，ρ=0.399）')
+    fig(doc, os.path.join(indir, 'fig6_D组偏差响应.png'), '图6 D组债券预算偏差与调整方向（同号，ρ=0.399）')
 
     heading(doc, '六、典型决策案例')
     para(doc, '五个案例的完整数据、四组对照与逐条分析见随附《典型决策案例》，此处仅列要点。案例选取覆盖四组全部状态类型与三类预警触发情形，所有数值可在决策主表与包内cycle JSON中逐条回指。')
@@ -256,12 +496,35 @@ def build_docx(df, t):
         para(doc, s)
 
     heading(doc, '附：交付物与复现')
-    para(doc, '交付物：本报告（docx）、决策差异统计表（xlsx，14张表含540条主表）、典型决策案例（md）、分析代码（decision_mechanism_analysis.py、make_charts.py、build_deliverables.py）与6张图（png）。')
-    para(doc, '复现命令：python3 decision_mechanism_analysis.py --package <结果包目录> --outdir . ；python3 make_charts.py --dir . ；python3 build_deliverables.py。数据源包SHA-256：' + PKG_SHA)
-    doc.save(f'{D}/2号_大模型决策机制分析报告_20261205.docx')
+    para(doc, '交付物：本报告（docx）、决策差异统计表（xlsx，表0–表13 含540条主表）、典型决策案例（md）、分析代码（decision_mechanism_analysis.py、make_charts.py、build_deliverables.py）与6张图（png）；另附完整性检查与报告数字核对两张留痕表，以及一次独立输出目录运行的完整日志 run_log.txt。')
+    para(doc, '复现命令（四步，均在仓库 analysis/stage5_decision_mechanism/ 下执行，OUT 为独立输出目录）：')
+    for cmd in ['python3 decision_mechanism_analysis.py --package <冻结包目录或zip> --outdir $OUT',
+                'python3 make_charts.py --dir $OUT',
+                'python3 build_deliverables.py --dir $OUT --outdir $OUT',
+                'python3 integrity_check.py --package <冻结包> --dir $OUT   # 可选：独立复核']:
+        p = doc.add_paragraph(); p.paragraph_format.left_indent = Cm(0.6)
+        set_font(p.add_run(cmd), 9.5)
+    para(doc, '数据源包 SHA-256：' + PKG_SHA + '。生成脚本仅读取冻结包与 $OUT 内的中间产物，不写冻结数据，不调用 API。')
+    doc.save(os.path.join(outdir, '2号_大模型决策机制分析报告_20261205.docx'))
 
 if __name__ == '__main__':
-    df, t = load()
-    build_xlsx(df, t)
-    build_docx(df, t)
-    print('xlsx + docx 完成')
+    ap = argparse.ArgumentParser(description='生成决策差异统计表(xlsx)与决策机制分析报告(docx)')
+    ap.add_argument('--dir', default=HERE, help='分析产物目录（decisions_master.csv 与 stats_*.csv 所在）')
+    ap.add_argument('--outdir', default=None, help='交付物输出目录，默认与 --dir 相同')
+    a = ap.parse_args()
+    indir = os.path.abspath(a.dir)
+    outdir = os.path.abspath(a.outdir or a.dir)
+    os.makedirs(outdir, exist_ok=True)
+    df, t = load(indir)
+    M = report_metrics(df, t)
+    ck = build_claims(df, t, M)
+    ck.to_csv(os.path.join(outdir, 'stats_13_报告数字核对.csv'), index=False, encoding='utf-8-sig')
+    npass = int((ck['结论'] == 'PASS').sum())
+    print(f'报告数字核对：{npass}/{len(ck)} PASS')
+    bad = ck[ck['结论'] == 'FAIL']
+    if len(bad):
+        print(bad.to_string(index=False))
+        raise SystemExit(f'报告数字核对未通过：{len(bad)} 项，已中止生成')
+    build_xlsx(df, t, ck, outdir)
+    build_docx(df, t, ck, indir, outdir)
+    print(f'xlsx + docx 完成 -> {outdir}')

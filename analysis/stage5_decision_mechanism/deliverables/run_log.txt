@@ -1,0 +1,205 @@
+决策机制分析 · 完整复现日志
+生成时间(本地): 2026-12-07 12:20:01 +08
+主机: Linux 6.6.95.bck.4-rc6-amd64 x86_64
+Python: Python 3.12.11
+包目录: pandas 2.2.3 | numpy 1.26.4 | scipy 1.17.1 | openpyxl 3.1.5 | python-docx 1.2.0 | matplotlib 3.11.0
+冻结包: /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026
+输出目录: ./deliverables
+包文件数: 571
+包总字节: 35104955
+脚本 SHA-256:
+  3af12c39971a02ec22335554a1813de94a29302f6ae55558cd17189804ccc5db  decision_mechanism_analysis.py
+  a392a70d48b924ce6360c9ea4fe420b991f835c407cee898a840c2e5c167da30  make_charts.py
+  26f6f05de2eeb9d92783f1d1b39cafb5f27422eecbbef9dbd0eefb62c2840624  build_deliverables.py
+  20b4ae03420877ea775672991fc7047bed12b7a96c58f18420749c4c72287233  integrity_check.py
+
+===== [① 装载+完整性检查+统计表] =====
+$ python3 decision_mechanism_analysis.py --package /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026 --outdir ./deliverables
+
+表0 数据完整性：
+                 检查项                                                   口径                                                               实测        期望   结论
+               决策记录数                                     cycles/*.json 条数                                                              540       540 PASS
+              共同信号日数                                       唯一 signal_date                                                              135       135 PASS
+             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0         0 PASS
+              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135   135/135 PASS
+组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过 每组 1..135 PASS
+        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00     ≤1e-9 PASS
+         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16     ≤1e-9 PASS
+        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16     ≤1e-9 PASS
+              数据包文件数                                              目录内文件总数                                                              571       571 PASS
+            数据包目录树哈希                                  相对路径+SHA256+字节 清单哈希 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265   —（目录口径） PASS
+  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270       270 PASS
+         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405       405 PASS
+trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540       540 PASS
+          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405  |差|≤1e-6 PASS
+          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813  |差|≤1e-6 PASS
+          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759  |差|≤1e-6 PASS
+          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013  |差|≤1e-6 PASS
+包指纹： {"type": "dir", "tree_sha256": "664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265", "bytes": 35080379, "n_files": 571}
+
+表12b 块长敏感性：
+ 块长(期)  比较  n期     均值差  95%CI下  95%CI上  块bootstrap p
+     6 D-A 134 -0.0687 -0.0912 -0.0461           0.0
+     6 D-B 134 -0.0736 -0.0943 -0.0522           0.0
+     6 D-C 134 -0.0707 -0.0961 -0.0413           0.0
+    12 D-A 134 -0.0687 -0.0934 -0.0418           0.0
+    12 D-B 134 -0.0736 -0.0952 -0.0503           0.0
+    12 D-C 134 -0.0707 -0.0973 -0.0363           0.0
+    24 D-A 134 -0.0687 -0.0963 -0.0381           0.0
+    24 D-B 134 -0.0736 -0.0961 -0.0512           0.0
+    24 D-C 134 -0.0707 -0.0997 -0.0370           0.0
+
+表9 三环节：
+ 组对  raw差异  eff差异  weights差异  平滑环节压缩(raw→eff)  求解环节压缩(eff→w)  总压缩(raw→w)
+A-B 0.0840 0.0581     0.0134             1.45           4.34        6.27
+A-C 0.0990 0.0649     0.0150             1.52           4.34        6.61
+A-D 0.1233 0.0900     0.0208             1.37           4.33        5.93
+B-C 0.1003 0.0701     0.0161             1.43           4.35        6.22
+B-D 0.1267 0.0946     0.0226             1.34           4.18        5.60
+C-D 0.1194 0.0783     0.0185             1.53           4.23        6.46
+
+表10 意图强度：
+group   n  模型意图强度L1均值  原始预算环比L1均值  生效预算变动L1均值  生效/意图比  环比-意图差
+    A 134      0.1391      0.1518      0.0696     0.5  0.0126
+    B 134      0.1448      0.1567      0.0724     0.5  0.0119
+    C 134      0.1446      0.1539      0.0723     0.5  0.0093
+    D 134      0.0815      0.0831      0.0407     0.5  0.0016
+
+表11 D组距离：
+    资产   n  旧距离(上期eff→本期RC)  新距离(本期raw→本期RC)    均值变化  距离缩小期数   缩小占比
+510300 134           0.0396           0.0373 -0.0023      75 0.5597
+511010 134           0.0322           0.0313 -0.0009      69 0.5149
+518880 134           0.0259           0.0260  0.0001      65 0.4851
+
+表12 D组配对检验：
+ 比较  n期     均值差  95%CI下  95%CI上  块bootstrap p  Wilcoxon p
+D-A 134 -0.0687 -0.0934 -0.0418           0.0         0.0
+D-B 134 -0.0736 -0.0952 -0.0503           0.0         0.0
+D-C 134 -0.0707 -0.0973 -0.0363           0.0         0.0
+=== 汇总 ===
+{
+ "期数": 135,
+ "四组模型状态完全一致期数": 88,
+ "四组raw预算完全一致期数": 4,
+ "raw预算最大组间L1均值": 0.1833,
+ "raw预算最大组间L1中位数": 0.18,
+ "raw股票预算组间极差均值": 0.0817,
+ "raw股票预算组间极差最大": 0.21,
+ "rawL1_AB均值": 0.084,
+ "wL1_AB均值": 0.0134,
+ "rawL1_AC均值": 0.099,
+ "wL1_AC均值": 0.015,
+ "rawL1_AD均值": 0.1233,
+ "wL1_AD均值": 0.0208,
+ "rawL1_BC均值": 0.1003,
+ "wL1_BC均值": 0.0161,
+ "rawL1_BD均值": 0.1267,
+ "wL1_BD均值": 0.0226,
+ "rawL1_CD均值": 0.1194,
+ "wL1_CD均值": 0.0185
+}
+
+表6 调整幅度：
+group  n环比  raw_L1均值  raw_L1中位数  raw_L1最大  raw股票|Δ|均值  raw_L1≤0.02占比  raw_L1≤0.06占比  raw_L1=0占比  eff_L1均值  eff/raw幅度比 raw股票预算区间     eff股票预算区间   单期换手均值
+    A  134    0.1518       0.12      0.60      0.0660         0.1343         0.1940      0.1269    0.0696      0.4584 0.15~0.55 0.2417~0.5406 0.015540
+    B  134    0.1567       0.10      0.50      0.0681         0.0746         0.1493      0.0672    0.0724      0.4620 0.22~0.55 0.2727~0.5207 0.015730
+    C  134    0.1539       0.14      0.50      0.0677         0.1716         0.2164      0.1716    0.0723      0.4699 0.15~0.55 0.2417~0.5260 0.015739
+    D  134    0.0831       0.08      0.32      0.0317         0.1045         0.3358      0.0970    0.0407      0.4902 0.22~0.45 0.2683~0.4476 0.012855
+
+表7 触发响应：
+group      flag  n_triggered  触发时raw_L1均值  未触发raw_L1均值  触发时raw股票Δ均值  触发时股票预算均值  未触发股票预算均值
+    C   trig_dd           46       0.1436       0.1591       0.0042     0.3861     0.3821
+    C  trig_vol           28       0.1637       0.1514      -0.0378     0.3436     0.3939
+    C trig_corr            7       0.1029       0.1567      -0.0114     0.3543     0.3851
+    D   trig_dd           46       0.0991       0.0751       0.0009     0.3585     0.3703
+    D  trig_vol           27       0.0877       0.0820      -0.0096     0.3604     0.3678
+    D trig_corr            7       0.0914       0.0827      -0.0029     0.3514     0.3671
+
+表3 ALL：
+group         proxy  n_true  n_false  stock_rb_true  stock_rb_false  bond_rb_true  bond_rb_false  gold_rb_true  gold_rb_false  diff_stock
+  ALL    PMI≥50(扩张)     328      212         0.3981          0.3533        0.3839         0.4099        0.2180         0.2368      0.0448
+  ALL  LPR12月下行(宽松)     348      192         0.3708          0.3981        0.3976         0.3877        0.2316         0.2142     -0.0273
+  ALL   SHIBOR60日下行     312      228         0.3734          0.3903        0.4031         0.3818        0.2235         0.2280     -0.0169
+  ALL 动量>0且价>120日均线     240      300         0.4377          0.3348        0.3518         0.4279        0.2105         0.2373      0.1029
+  ALL      年化波动≥25%      92      448         0.3433          0.3882        0.4226         0.3882        0.2341         0.2236     -0.0449
+
+D组反馈偏差最大3期： [{'signal_date': '2015-08-31', 'dev_511010': -0.3325094403465764, 'draw_stock': nan}, {'signal_date': '2024-09-30', 'dev_511010': -0.22300864370749873, 'draw_stock': 0.12}, {'signal_date': '2016-12-30', 'dev_511010': 0.21208092880544943, 'draw_stock': -0.03999999999999998}]
+[exit_code=0] ① 装载+完整性检查+统计表
+
+===== [② 图表] =====
+$ python3 make_charts.py --dir ./deliverables
+6张图完成
+[exit_code=0] ② 图表
+
+===== [③ 统计表+报告] =====
+$ python3 build_deliverables.py --dir ./deliverables --outdir ./deliverables
+报告数字核对：101/101 PASS
+xlsx + docx 完成 -> /home/user/Doubao/chats/38451896282900226/第五阶段决策机制分析/deliverables
+[exit_code=0] ③ 统计表+报告
+
+===== [④ 独立完整性复核] =====
+$ python3 integrity_check.py --package /home/user/Doubao/chats/38451896282900226/第五阶段核验/stage5_live_2015-2026 --dir ./deliverables
+
+表0 数据完整性：
+                 检查项                                                   口径                                                               实测        期望   结论
+               决策记录数                                     cycles/*.json 条数                                                              540       540 PASS
+              共同信号日数                                       唯一 signal_date                                                              135       135 PASS
+             日期×组唯一性                         同一 signal_date 同一 group 重复条数                                                                0         0 PASS
+              每组每日齐备                                 每个信号日恰好含 A/B/C/D 各一条                                                          135/135   135/135 PASS
+组内 cycle_index 连续且唯一           每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）                                                               通过 每组 1..135 PASS
+        模型原始风险预算合计=1                                     max|Σraw−1|（三资产）                                                         0.00e+00     ≤1e-9 PASS
+         平滑后生效预算合计=1                                     max|Σeff−1|（三资产）                                                         1.11e-16     ≤1e-9 PASS
+        决策目标资金权重合计=1                                       max|Σw−1|（三资产）                                                         2.22e-16     ≤1e-9 PASS
+              数据包文件数                                              目录内文件总数                                                              571       571 PASS
+            数据包目录树哈希                                  相对路径+SHA256+字节 清单哈希 664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265   —（目录口径） PASS
+  fb_vol20 覆盖（字段修复后） feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）                                                              270       270 PASS
+         fb_ret20 覆盖            feedback.portfolio_return.d20 非空条数（B/C/D）                                                              405       405 PASS
+trade_cost 覆盖（字段修复后）                               trade.cost_amount 非空条数                                                              540       540 PASS
+          交易成本合计 A 组             Σtrade.cost_amount vs metrics total_cost                                       1759.316405 vs 1759.316405  |差|≤1e-6 PASS
+          交易成本合计 B 组             Σtrade.cost_amount vs metrics total_cost                                       1779.141813 vs 1779.141813  |差|≤1e-6 PASS
+          交易成本合计 C 组             Σtrade.cost_amount vs metrics total_cost                                       1784.684759 vs 1784.684759  |差|≤1e-6 PASS
+          交易成本合计 D 组             Σtrade.cost_amount vs metrics total_cost                                       1447.734013 vs 1447.734013  |差|≤1e-6 PASS
+包指纹： {"type": "dir", "tree_sha256": "664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265", "bytes": 35080379, "n_files": 571}
+
+与已有 decisions_master.csv 比对： {'结论': 'PASS', '最大差异': '1.11e-16', '差异列': 'w_511010'}
+
+完整性检查：17/17 PASS
+结论：全部通过
+[exit_code=0] ④ 独立完整性复核
+
+===== [⑤ 归档案例文档] =====
+已归档: 典型决策案例.md (ae199b7c3c3617c6694beef85b5a2d3a0f500cafa70b640dbd567c14bc2de61d)
+
+===== 产物 SHA-256 =====
+049ae70c7e09c6a6b857c4edf8ef5f062599543696138e12f3cd111ca98fe6c8  2号_决策差异统计表_20261205.xlsx
+d254d4e975e32b87bc429bba6776ff165632273931c9442351caabb21b641db4  2号_大模型决策机制分析报告_20261205.docx
+2d3af41a4d478ea9a4ab5bf12d7c0d1c8e8e1456c45cd96bcb5fce6bf9a6dcdf  cases_auto.json
+8c8d3d8608cc25e2b8899cc3af66a5a74b5d23a7f59e94242eac3ff6837b168f  decisions_master.csv
+b4bdfffa5576271a23a7f224a344f61a235e15606e7a58c793fa68eec4915459  fig1_股票预算时序.png
+44594a49d6020925055344c02807ba5600ef179510ff263eb5b6ebd2b6b3b6c2  fig2_状态与预算.png
+f3a52dc3a1730c1a252371ebfa896da8db80595428ae5cb49cc5c4e10339e18c  fig3_状态代理与预算.png
+393ff5a7461151dbb3e21c8e371471e2d505ec13af0ea406673d27647f25c05c  fig4_调整幅度.png
+884bf01fe8510c718aedfb06abb6966be18a045121c1f1e64bab78aea52b903d  fig5_差异压缩.png
+9614e5b8daaa57d4362a46e648466dec4ec61e8697d237b6d473cb8360e9e69d  fig6_D组偏差响应.png
+8a71c29a009cbd9041e7f5c55f7e548ac6aa29aa9fe41d03d54a02f09ac70f0d  stats_0b_包指纹.json
+69f26d6557c25c29d4691b58ee9c96e470c94fa7d3aba868979a13fbaa9a8528  stats_0_完整性检查.csv
+2d880fc202ede90df797927a7202487527a046a02210a9a71dc247459b5ff8a7  stats_10_意图强度与环比.csv
+c83df4c2fbe293f0950587d5fc13f658887dab2c0e5483b5dc863da6a8d2f520  stats_11_D组距离变化.csv
+9753330e67ce36a244f662f0792c1fe0bce59a14627f5340d8ee4f6050f6cf83  stats_12b_块长敏感性.csv
+9010272a81a9f51fc3abcedf516a77c9202ecbb97264f44ca7f0b5dfd0d6950e  stats_12_D组配对检验.csv
+f822bbb6b22c0f88174a3c4d33cd50d644d2888ac2e907bfd5165dfc5d4dd230  stats_13_报告数字核对.csv
+3c0e3c635af9f266ba7bc12bb58474af917a3fec680f9a0c1033f2373f25cb75  stats_1_模型状态与风险预算.csv
+5e6af13c96d00c20c933b37fa67c28b965fe53261ed525fca5a54a8f7054bca3  stats_2b_粗一致率.csv
+9a854cddfed26c6bcbf420f4c2a2531c389d7809b83ba9f4d02fd6c29c653e3a  stats_2_系统标签与模型状态交叉.csv
+b6d08c169491c299e8f77a8ec6c99ee8b8ef8d0a2fb5c62db074aa8d0fe57a69  stats_3_战略战术代理与预算.csv
+9c94ad2cc162062f943eaf9d2851f74b80b6c4584f399e34ffc31d21bb600680  stats_4_证据与预算相关性.csv
+ad4a17836968d0eb7f3245d67795bd9372f49588b60b5c35136cb6f53dc61a12  stats_5b_组间差异汇总.csv
+2e4e23062c21f5b88414231cb55a372481eaec23bb9775aa57f928f15195f3e0  stats_5_逐期四组差异.csv
+cd99c4b0ad805dc29dde6588b553cdcbd0a5b7103312fbbf8534eed8c4b64524  stats_6_调整幅度与趋同.csv
+6ce2af80ad0db7975680f2e09d9e354a2cc40d0815d5a26b5de1837ab808115b  stats_7_反馈触发响应.csv
+bc03d620ea636f96832ea7d820694a73c8910793f2555bcb13f3b44dca8e2e29  stats_8_补充.json
+d2b409ca679ea2dfc9f527eecbf434abe4068ac62a7d6ad2a47a9915621ee65b  stats_9_三环节差异分解.csv
+
+===== 结论 =====
+四步全部 exit 0，完整性检查与报告数字核对均通过。
+日志文件: ./deliverables/run_log.txt
