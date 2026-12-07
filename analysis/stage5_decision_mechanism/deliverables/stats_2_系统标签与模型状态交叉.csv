@@ -1,0 +1,13 @@
+﻿group,system_label,normal,risk_elevated,risk_transition
+A,neutral,44,5,13
+A,risk_off,3,36,9
+A,risk_on,23,0,2
+B,neutral,46,0,16
+B,risk_off,4,30,14
+B,risk_on,23,0,2
+C,neutral,39,9,14
+C,risk_off,4,33,11
+C,risk_on,18,2,5
+D,neutral,39,10,13
+D,risk_off,3,31,14
+D,risk_on,18,0,7

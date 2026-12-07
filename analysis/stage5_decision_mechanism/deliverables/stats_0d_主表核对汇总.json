@@ -1,0 +1,91 @@
+{
+ "核对对象": "decisions_master.csv（与冻结包重算结果逐格比对）",
+ "行数": 540,
+ "列数": 56,
+ "总单元格数": 30240,
+ "不一致单元格数": 0,
+ "不一致列数": 0,
+ "不一致列": [],
+ "对齐键": "signal_date + group（排序后逐行对齐）",
+ "键不一致条数": 0,
+ "字段覆盖": {
+  "标识与日期": [
+   "cycle_index",
+   "group",
+   "signal_date",
+   "trade_date"
+  ],
+  "模型状态与置信度": [
+   "model_state",
+   "system_label",
+   "confidence"
+  ],
+  "宏观与市场证据": [
+   "pmi",
+   "cpi_yoy",
+   "ppi_yoy",
+   "gdp_yoy",
+   "m2_yoy",
+   "lpr_1y",
+   "lpr_chg_12m",
+   "shibor_3m",
+   "shibor_chg_60d",
+   "mom_60d",
+   "ma_gap_120d",
+   "vol_20d_ann",
+   "corr_sb",
+   "corr_sg"
+  ],
+  "证据代理标志": [
+   "pmi_expansion",
+   "lpr_easing",
+   "shibor_loosening",
+   "trend_up",
+   "high_vol"
+  ],
+  "反馈字段": [
+   "fb_dd",
+   "fb_mdd",
+   "fb_vol20",
+   "fb_ret20",
+   "trig_dd",
+   "trig_vol",
+   "trig_corr"
+  ],
+  "风险预算与权重": [
+   "raw_510300",
+   "raw_511010",
+   "raw_518880",
+   "eff_510300",
+   "eff_511010",
+   "eff_518880",
+   "w_510300",
+   "w_511010",
+   "w_518880"
+  ],
+  "预算偏差与风险贡献": [
+   "dev_510300",
+   "dev_511010",
+   "dev_518880",
+   "rc_510300",
+   "rc_511010",
+   "rc_518880"
+  ],
+  "交易成本": [
+   "trade_turnover",
+   "trade_cost"
+  ],
+  "文本字段": [
+   "summary",
+   "file"
+  ],
+  "环比调整幅度（派生）": [
+   "draw_L1",
+   "draw_stock",
+   "deff_L1",
+   "deff_stock"
+  ]
+ },
+ "结构问题": [],
+ "结论": "PASS"
+}

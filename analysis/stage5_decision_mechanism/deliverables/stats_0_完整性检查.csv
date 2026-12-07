@@ -1,0 +1,19 @@
+﻿检查项,口径,实测,期望,结论
+决策记录数,cycles/*.json 条数,540,540,PASS
+共同信号日数,唯一 signal_date,135,135,PASS
+日期×组唯一性,同一 signal_date 同一 group 重复条数,0,0,PASS
+每组每日齐备,每个信号日恰好含 A/B/C/D 各一条,135/135,135/135,PASS
+组内 cycle_index 连续且唯一,每组 1..135 各恰好一次（cycle_index 为组内期号，跨组重复属正常）,通过,每组 1..135,PASS
+模型原始风险预算合计=1,max|Σraw−1|（三资产）,0.00e+00,≤1e-9,PASS
+平滑后生效预算合计=1,max|Σeff−1|（三资产）,1.11e-16,≤1e-9,PASS
+决策目标资金权重合计=1,max|Σw−1|（三资产）,2.22e-16,≤1e-9,PASS
+数据包文件数,解压目录内文件总数,571,571,PASS
+数据包总字节,解压目录内全部文件字节数之和,35080379,35080379,PASS
+数据包目录树哈希,"按""相对路径\tSHA256\t字节""排序清单求 SHA-256，与冻结数据固定期望值全等比对",664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265,664950cdaebcf91e6b5c8e9ea7ed025d95e6d236447e04aeaed3ca74b6452265,PASS
+fb_vol20 覆盖（字段修复后）,feedback.portfolio_volatility.d20 非空条数（仅 C/D 有波动率反馈）,270,270,PASS
+fb_ret20 覆盖,feedback.portfolio_return.d20 非空条数（B/C/D）,405,405,PASS
+trade_cost 覆盖（字段修复后）,trade.cost_amount 非空条数,540,540,PASS
+交易成本合计 A 组,Σtrade.cost_amount vs metrics total_cost,1759.316405 vs 1759.316405,|差|≤1e-6,PASS
+交易成本合计 B 组,Σtrade.cost_amount vs metrics total_cost,1779.141813 vs 1779.141813,|差|≤1e-6,PASS
+交易成本合计 C 组,Σtrade.cost_amount vs metrics total_cost,1784.684759 vs 1784.684759,|差|≤1e-6,PASS
+交易成本合计 D 组,Σtrade.cost_amount vs metrics total_cost,1447.734013 vs 1447.734013,|差|≤1e-6,PASS
