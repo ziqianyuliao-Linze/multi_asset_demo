@@ -192,19 +192,30 @@ def tests(trans: Sequence[Mapping]) -> List[Dict]:
 
 
 def asset_response(rows: Sequence[Mapping]) -> List[Dict]:
-    """单资产响应：Δ权重 / Δ该类资产预算（逐期，剔除预算几乎不变的点）。"""
+    """单资产响应：Δ权重对 Δ该类资产预算 的 OLS 回归斜率（逐期差分，|Δ预算|>0.1pp）。
+
+    与报告口径一致：用一个斜率概括该资产的响应，避免逐期比值被小分母放大。
+    """
     out = []
     for group in GROUPS:
         block = [r for r in rows if r["group"] == group]
-        for i in range(1, len(block)):
-            prev, cur = block[i - 1], block[i]
-            for j, code in enumerate(CODES):
-                db = cur["effective"][j] - prev["effective"][j]
-                dw = cur["target_weight"][j] - prev["target_weight"][j]
-                if abs(db) < 0.002:
+        for j, code in enumerate(CODES):
+            xs, ys = [], []
+            for i in range(1, len(block)):
+                db = block[i]["effective"][j] - block[i - 1]["effective"][j]
+                dw = block[i]["target_weight"][j] - block[i - 1]["target_weight"][j]
+                if abs(db) <= 0.001:
                     continue
-                out.append({"group": group, "date": cur["date"], "asset": NAMES[code],
-                            "d_budget": db, "d_weight": dw, "ratio": dw / db})
+                xs.append(db)
+                ys.append(dw)
+            if len(xs) < 10:
+                continue
+            mx = sum(xs) / len(xs)
+            my = sum(ys) / len(ys)
+            cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (len(xs) - 1)
+            var = sum((x - mx) ** 2 for x in xs) / (len(xs) - 1)
+            out.append({"group": group, "asset": NAMES[code], "n": len(xs),
+                        "slope_dw_db": cov / var if var > 0 else float("nan")})
     return out
 
 
@@ -219,6 +230,7 @@ def bond_panel(rows: Sequence[Mapping]) -> List[Dict]:
             drc = row["rc"][1] - (prev["rc"][1] if prev else 1 / 3)
             out.append({"group": group, "date": row["date"], "dw_bond": dw, "drc_bond": drc,
                         "w_bond": row["target_weight"][1], "rc_bond": row["rc"][1],
+                        "asset_w": row["target_weight"], "asset_rc": row["rc"],
                         "max_rc": row["max_rc"], "risk_neff": row["risk_neff"],
                         "turnover": row["turnover"]})
     return out
@@ -240,8 +252,11 @@ def effect_sizes(panel: Sequence[Mapping], daily: Mapping[str, Sequence[Mapping]
         a = {r["date"]: r for r in panel if r["group"] == left}
         b = {r["date"]: r for r in panel if r["group"] == right}
         dates = sorted(set(a) & set(b))
-        add(f"{left}-{right}", "w_bond_level", [a[d]["w_bond"] - b[d]["w_bond"] for d in dates])
-        add(f"{left}-{right}", "rc_bond_level", [a[d]["rc_bond"] - b[d]["rc_bond"] for d in dates])
+        for j, code in enumerate(CODES):
+            add(f"{left}-{right}", f"w_{NAMES[code]}_level",
+                [a[d]["asset_w"][j] - b[d]["asset_w"][j] for d in dates])
+            add(f"{left}-{right}", f"rc_{NAMES[code]}_level",
+                [a[d]["asset_rc"][j] - b[d]["asset_rc"][j] for d in dates])
         for key, label in (("max_rc", "max_rc_level"), ("risk_neff", "risk_neff_level"),
                            ("turnover", "turnover_level")):
             add(f"{left}-{right}", label, [a[d][key] - b[d][key] for d in dates])
@@ -253,26 +268,29 @@ def effect_sizes(panel: Sequence[Mapping], daily: Mapping[str, Sequence[Mapping]
     return rows
 
 
-def sensitivity(trans: Sequence[Mapping]) -> List[Dict]:
-    """权重变化 1 个百分点对应的风险贡献变化（债券），解释“权重接近但 RC 差异大”。"""
-    rows = []
+def sensitivity(rows: Sequence[Mapping]) -> List[Dict]:
+    """ΔRC 对 Δ权重 的单资产回归斜率（与单资产响应同口径，仅因变量不同）。"""
+    out = []
     for group in GROUPS:
-        block = [r for r in trans if r["group"] == group and r["weight_move"] > 1e-6]
-        if len(block) < 5:
-            continue
-        # 简单线性斜率：ΔRC_bond / Δw_bond（用相邻期差分近似）
-        pairs = [(r["weight_move"], r["rc_bond"]) for r in block]
-        mean_w = sum(p[0] for p in pairs) / len(pairs)
-        mean_rc = sum(p[1] for p in pairs) / len(pairs)
-        cov = sum((w - mean_w) * (rc - mean_rc) for w, rc in pairs) / (len(pairs) - 1)
-        var = sum((w - mean_w) ** 2 for w, _ in pairs) / (len(pairs) - 1)
-        rows.append({
-            "group": group,
-            "slope_rc_per_weight": cov / var if var > 0 else float("nan"),
-            "std_rc_bond": _std([r["rc_bond"] for r in block]),
-            "std_w_bond": _std([r["w_bond"] for r in block]),
-        })
-    return rows
+        block = [r for r in rows if r["group"] == group]
+        for j, code in enumerate(CODES):
+            xs, ys = [], []
+            for i in range(1, len(block)):
+                dw = block[i]["target_weight"][j] - block[i - 1]["target_weight"][j]
+                drc = block[i]["rc"][j] - block[i - 1]["rc"][j]
+                if abs(dw) <= 1e-5:
+                    continue
+                xs.append(dw); ys.append(drc)
+            if len(xs) < 10:
+                continue
+            mx = sum(xs) / len(xs); my = sum(ys) / len(ys)
+            cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (len(xs) - 1)
+            var = sum((x - mx) ** 2 for x in xs) / (len(xs) - 1)
+            out.append({"group": group, "asset": NAMES[code], "n": len(xs),
+                        "slope_drc_dw": cov / var if var > 0 else float("nan"),
+                        "std_rc": _std([r["rc"][j] for r in block]),
+                        "std_w": _std([r["target_weight"][j] for r in block])})
+    return out
 
 
 def write_csv(rows: Sequence[Mapping], path: str) -> str:
@@ -326,17 +344,10 @@ def main(argv=None) -> int:
     trans = transmission(rows)
     summary_rows = summary(trans)
     test_rows = tests(trans)
-    sens = sensitivity(trans)
+    sens = sensitivity(rows)
     panel = bond_panel(rows)
     responses = asset_response(rows)
-    response_summary = []
-    for group in GROUPS:
-        block = [r for r in responses if r["group"] == group]
-        for asset in ("股票", "债券", "黄金"):
-            sub = [r for r in block if r["asset"] == asset]
-            if sub:
-                response_summary.append({"group": group, "asset": asset, "n": len(sub),
-                                         "mean_ratio": sum(r["ratio"] for r in sub) / len(sub)})
+    response_summary = responses
     daily = {}
     if args.daily and os.path.exists(args.daily):
         with open(args.daily, newline="", encoding="utf-8-sig") as stream:
@@ -360,15 +371,15 @@ def main(argv=None) -> int:
                   f"{'显著' if r['significant'] else '未检出'}")
     print("\n=== 单资产响应（Δ权重 / Δ预算）===")
     for r in response_summary:
-        print(f"  {r['group']} 组 {r['asset']} 响应 {r['mean_ratio']:+.2f} (n={r['n']})")
+        print(f"  {r['group']} 组 {r['asset']} 回归斜率 {r['slope_dw_db']:+.3f} (n={r['n']})")
     print("\n=== 配对效应量（均值/标准差）===")
     for r in effects:
         print(f"  {r['contrast']:<5} {r['metric']:<10} 均值 {r['mean_diff']:+.4f} "
               f"std {r['std_diff']:.4f} d={r['cohen_d']:+.2f}")
     print("\n=== 权重与风险贡献敏感度 ===")
     for r in sens:
-        print(f"  {r['group']} 组 ΔRC/Δw 斜率 {r['slope_rc_per_weight']:+.3f} "
-              f"std(RC) {r['std_rc_bond']:.4f} std(w) {r['std_w_bond']:.4f}")
+        print(f"  {r['group']} 组 {r['asset']} ΔRC/Δw 斜率 {r['slope_drc_dw']:+.3f} "
+              f"std(RC) {r['std_rc']:.4f} std(w) {r['std_w']:.4f}")
 
     write_csv(summary_rows, os.path.join(args.out, "transmission_summary.csv"))
     write_csv(test_rows, os.path.join(args.out, "transmission_tests.csv"))
