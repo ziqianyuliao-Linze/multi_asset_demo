@@ -6,6 +6,9 @@ behind an explicit user action and never substitutes for an archive result.
 from __future__ import annotations
 
 import os
+import json
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -59,6 +62,8 @@ def _record_frame(record: dict[str, Any]) -> pd.DataFrame:
 def page_workbench() -> None:
     st.title("智能决策工作台")
     snapshot = load_offline_snapshot()
+    groups = grouped_records(snapshot)
+    group = st.selectbox("实验组（A-D 隔离）", GROUPS)
     mode = st.radio("数据模式", ["离线归档回放", "实时 DeepSeek（显式触发）"], horizontal=True)
     if mode == "实时 DeepSeek（显式触发）":
         st.warning("实时调用不会写入历史归档；仅在勾选确认并点击按钮后尝试，失败也不会伪装成历史结果。")
@@ -67,10 +72,25 @@ def page_workbench() -> None:
             if not os.getenv("DEEPSEEK_API_KEY"):
                 st.error("未发现 DEEPSEEK_API_KEY，未发起请求。")
             else:
-                st.info("P0 仅提供显式触发入口；实时结果接入将在后续阶段完成。")
+                try:
+                    from llm_decision.decision import generate_decision
+
+                    # Reuse the selected historical market package; no future data
+                    # or automatic refresh is introduced by the live entry point.
+                    live_record = groups[group][-1] if groups.get(group) else {}
+                    live_input = live_record.get("model_input", {})
+                    feedback = live_record.get("feedback") or ({} if group == "A" else None)
+                    result, metadata = generate_decision(live_input, group=group, feedback=feedback)
+                    run_id = datetime.now(timezone.utc).strftime("live-%Y%m%dT%H%M%SZ")
+                    payload = {"run_id": run_id, "mode": "live", "group": group, "result": result, "metadata": metadata}
+                    artifact_dir = Path(__file__).resolve().parent / "runtime_artifacts"
+                    artifact_dir.mkdir(exist_ok=True)
+                    (artifact_dir / f"{run_id}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                    st.success(f"实时决策已完成并独立保存：{run_id}")
+                    st.json(payload, expanded=False)
+                except Exception as exc:
+                    st.error(f"实时决策失败：{exc}")
         return
-    groups = grouped_records(snapshot)
-    group = st.selectbox("实验组（A-D 隔离）", GROUPS)
     records = groups[group]
     if not records:
         st.warning("当前离线归档没有该组记录。")

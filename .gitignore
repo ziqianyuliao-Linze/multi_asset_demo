@@ -26,6 +26,7 @@ Thumbs.db
 # Results generated during experiments
 results/*
 !results/.gitkeep
+runtime_artifacts/
 
 # 测试运行产物（可随时重新生成）
 tests/risk_test_runs/
