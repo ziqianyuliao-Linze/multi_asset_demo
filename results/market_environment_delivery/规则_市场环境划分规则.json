@@ -1,0 +1,35 @@
+{
+  "rule_version": "objective-rules-v1",
+  "reference_asset": "510300",
+  "reference_asset_name": "沪深300ETF",
+  "frozen_before_looking_at_results": true,
+  "label_not_input": "market_state_label 仅用于事后分组与风险归因，不进入模型输入",
+  "definitions": {
+    "mom_60d": "参考资产近60个交易日含现金分红日简单收益连乘累计收益",
+    "vol_20d_ann": "参考资产近20个交易日日收益样本标准差×sqrt(250)的年化波动"
+  },
+  "thresholds": {
+    "mom_bull": 0.05,
+    "mom_bear": -0.05,
+    "vol_low": 0.2,
+    "vol_high": 0.25
+  },
+  "classification": {
+    "risk_on": "mom_60d ≥ +5% 且 vol_20d_ann < 20%",
+    "risk_off": "mom_60d ≤ −5% 或 vol_20d_ann ≥ 25%",
+    "neutral": "其余情形",
+    "missing": "证据缺失、非有限值或窗口不足"
+  },
+  "sample_counts": {
+    "risk_on": 25,
+    "risk_off": 48,
+    "neutral": 62,
+    "missing": 0
+  },
+  "sample_shares": {
+    "risk_on": 0.18518518518518517,
+    "risk_off": 0.35555555555555557,
+    "neutral": 0.45925925925925926,
+    "missing": 0.0
+  }
+}

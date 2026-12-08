@@ -1,0 +1,166 @@
+{
+  "mode": "formal_local_results_no_new_api_call",
+  "input_dir": "D:\\code\\multi_asset_demo\\results\\formal_performance",
+  "output_dir": "D:\\code\\multi_asset_demo\\results\\market_environment_revision",
+  "audit": {
+    "period_alignment": "按 risk.trade_date 到下一 trade_date 前一交易日切分；首日锚定 pre_trade_nav 和 evaluation_return",
+    "rows_reassigned_to_previous_period": 938,
+    "reassigned_signal_dates": 134,
+    "rows_label_changed_after_alignment": 441,
+    "label_changed_trade_signal_dates": 63,
+    "trading_days": 2724,
+    "periods": 135
+  },
+  "rule_version": "objective-rules-v1",
+  "sample_counts": {
+    "risk_on": 25,
+    "risk_off": 48,
+    "neutral": 62,
+    "missing": 0
+  },
+  "sample_shares": {
+    "risk_on": 0.18518518518518517,
+    "risk_off": 0.35555555555555557,
+    "neutral": 0.45925925925925926,
+    "missing": 0.0
+  },
+  "bootstrap": {
+    "repeats": 5000,
+    "seed": 20261204,
+    "main_block_length": 5,
+    "sensitivity_block_lengths": [
+      3,
+      8
+    ],
+    "block_length_basis": "5期主块长对应约一个季度的月度调仓记忆；3期和8期分别检验较短和较长依赖窗口。",
+    "holm_scope": "主检验族为每个市场环境 × 指标内 B-A、C-A、D-A 三个比较；3期和8期块长仅报告原始 p 值作为敏感性。",
+    "null_centering": "按环境均值中心化后，在完整月度序列上联合重抽样标签和配对差值。"
+  },
+  "significant_tests": [
+    {
+      "market_state_label": "neutral",
+      "comparison_label": "D-A",
+      "metric_field": "cost_amount",
+      "metric_label": "成本金额",
+      "observed_mean_diff": -2.6089973013370966,
+      "ci_low_main": -3.825806417528078,
+      "ci_high_main": -1.5052407811126223,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "neutral",
+      "comparison_label": "D-A",
+      "metric_field": "max_rc",
+      "metric_label": "最大风险贡献",
+      "observed_mean_diff": -0.030143835138709673,
+      "ci_low_main": -0.04092882772213603,
+      "ci_high_main": -0.02238416283600781,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "neutral",
+      "comparison_label": "D-A",
+      "metric_field": "risk_neff",
+      "metric_label": "风险有效分散数",
+      "observed_mean_diff": 0.08387615310161288,
+      "ci_low_main": 0.05922786414810084,
+      "ci_high_main": 0.11287985475144184,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "neutral",
+      "comparison_label": "D-A",
+      "metric_field": "turnover",
+      "metric_label": "单边换手",
+      "observed_mean_diff": -0.0030822441548387096,
+      "ci_low_main": -0.004609923241880341,
+      "ci_high_main": -0.0016736116126246634,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "risk_off",
+      "comparison_label": "D-A",
+      "metric_field": "cost_amount",
+      "metric_label": "成本金额",
+      "observed_mean_diff": -2.2826928038354173,
+      "ci_low_main": -3.8302532703493055,
+      "ci_high_main": -0.9771850177852973,
+      "p_value_holm_main": 0.009598080383923215
+    },
+    {
+      "market_state_label": "risk_off",
+      "comparison_label": "D-A",
+      "metric_field": "max_rc",
+      "metric_label": "最大风险贡献",
+      "observed_mean_diff": -0.01853874757916667,
+      "ci_low_main": -0.026867360147081937,
+      "ci_high_main": -0.010471794968437512,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "risk_off",
+      "comparison_label": "D-A",
+      "metric_field": "period_vol_ann",
+      "metric_label": "周期年化波动",
+      "observed_mean_diff": 0.00026143743634543743,
+      "ci_low_main": 8.496345480948099e-05,
+      "ci_high_main": 0.00043539878245176005,
+      "p_value_holm_main": 0.014397120575884822
+    },
+    {
+      "market_state_label": "risk_off",
+      "comparison_label": "D-A",
+      "metric_field": "risk_neff",
+      "metric_label": "风险有效分散数",
+      "observed_mean_diff": 0.049067774866666664,
+      "ci_low_main": 0.024202835523005527,
+      "ci_high_main": 0.07178654062629462,
+      "p_value_holm_main": 0.0011997600479904018
+    },
+    {
+      "market_state_label": "risk_off",
+      "comparison_label": "D-A",
+      "metric_field": "turnover",
+      "metric_label": "单边换手",
+      "observed_mean_diff": -0.002648975097916667,
+      "ci_low_main": -0.0046087653655912985,
+      "ci_high_main": -0.001086324170387598,
+      "p_value_holm_main": 0.022195560887822437
+    },
+    {
+      "market_state_label": "risk_on",
+      "comparison_label": "D-A",
+      "metric_field": "max_rc",
+      "metric_label": "最大风险贡献",
+      "observed_mean_diff": -0.045201820319999995,
+      "ci_low_main": -0.06815103246861862,
+      "ci_high_main": -0.028184546324000016,
+      "p_value_holm_main": 0.0005998800239952009
+    },
+    {
+      "market_state_label": "risk_on",
+      "comparison_label": "D-A",
+      "metric_field": "risk_neff",
+      "metric_label": "风险有效分散数",
+      "observed_mean_diff": 0.12139966042799996,
+      "ci_low_main": 0.08346325932628122,
+      "ci_high_main": 0.1752269337311763,
+      "p_value_holm_main": 0.0005998800239952009
+    }
+  ],
+  "frozen_data": {
+    "unified_returns_expected_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+    "unified_returns_actual_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+    "input_file_sha256": {
+      "daily_portfolio_all.csv": "7f869b0b532c2cf494cbdb45c62409b940d0b4f924f8a6a7618f19aceda70ebd",
+      "rebalance_risk_all.csv": "ca9abd394d5cc2e87df380ad296c07cd6d4d0623fad05e91277fded63af4e914",
+      "objective_labels.csv": "99857c94b5237674b8381f2dfa1eb9d2ad1b81a119cdcde58883be785cc39ac8",
+      "objective_label_summary.json": "355ce2ec3b85a399338f7d6f068bb46c674080bba2e60039c567914afc78227a"
+    }
+  },
+  "boundary": [
+    "结论仅限于各市场环境内部的策略比较，不能推断不同市场环境之间反馈效果存在显著差异。",
+    "本报告未调用付费 API，未修改冻结实验参数、Prompt、数据矩阵或成本口径。",
+    "完整风险贡献、预算偏差、风险集中度和反馈有效性归因归 4 号风险分析。"
+  ]
+}

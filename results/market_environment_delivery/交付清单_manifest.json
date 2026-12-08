@@ -1,0 +1,129 @@
+{
+  "generated_at": "2026-12-07T22:58:29",
+  "analysis_input_dir": "D:\\code\\multi_asset_demo\\results\\market_environment_revision",
+  "repo_dir": "D:\\code\\multi_asset_demo",
+  "frozen_data": {
+    "unified_returns_expected_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+    "unified_returns_actual_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+    "input_file_sha256": {
+      "daily_portfolio_all.csv": "7f869b0b532c2cf494cbdb45c62409b940d0b4f924f8a6a7618f19aceda70ebd",
+      "rebalance_risk_all.csv": "ca9abd394d5cc2e87df380ad296c07cd6d4d0623fad05e91277fded63af4e914",
+      "objective_labels.csv": "99857c94b5237674b8381f2dfa1eb9d2ad1b81a119cdcde58883be785cc39ac8",
+      "objective_label_summary.json": "355ce2ec3b85a399338f7d6f068bb46c674080bba2e60039c567914afc78227a"
+    }
+  },
+  "audit": {
+    "period_alignment": "按 risk.trade_date 到下一 trade_date 前一交易日切分；首日锚定 pre_trade_nav 和 evaluation_return",
+    "rows_reassigned_to_previous_period": 938,
+    "reassigned_signal_dates": 134,
+    "rows_label_changed_after_alignment": 441,
+    "label_changed_trade_signal_dates": 63,
+    "trading_days": 2724,
+    "periods": 135
+  },
+  "sample_counts": {
+    "risk_on": 25,
+    "risk_off": 48,
+    "neutral": 62,
+    "missing": 0
+  },
+  "bootstrap": {
+    "repeats": 5000,
+    "seed": 20261204,
+    "main_block_length": 5,
+    "sensitivity_block_lengths": [
+      3,
+      8
+    ],
+    "block_length_basis": "5期主块长对应约一个季度的月度调仓记忆；3期和8期分别检验较短和较长依赖窗口。",
+    "holm_scope": "主检验族为每个市场环境 × 指标内 B-A、C-A、D-A 三个比较；3期和8期块长仅报告原始 p 值作为敏感性。",
+    "null_centering": "按环境均值中心化后，在完整月度序列上联合重抽样标签和配对差值。"
+  },
+  "boundary": [
+    "结论仅限于各市场环境内部的策略比较，不能推断不同市场环境之间反馈效果存在显著差异。",
+    "本报告未调用付费 API，未修改冻结实验参数、Prompt、数据矩阵或成本口径。",
+    "完整风险贡献、预算偏差、风险集中度和反馈有效性归因归 4 号风险分析。"
+  ],
+  "files": [
+    {
+      "file": "代码_build_market_environment_report.py",
+      "size_bytes": 22869,
+      "sha256": "b6a6b36f65aae80101da834a754c83516725b475631156db23fea41505d12808"
+    },
+    {
+      "file": "代码_market_environment_analysis.py",
+      "size_bytes": 26907,
+      "sha256": "e2f3aaf50010098e712fd765f4809cd6cb1d69f6e048a8bba683bee0aaac2220"
+    },
+    {
+      "file": "代码_test_market_environment_revision.py",
+      "size_bytes": 4725,
+      "sha256": "e2df8f711933012e84dadaf6f7377eb966a3aaa0558e27a213acc3e9131c2dc0"
+    },
+    {
+      "file": "口径_analysis_summary.json",
+      "size_bytes": 6522,
+      "sha256": "103507d7fc9fe2371d1bc303e269cf3e90af3e09289346cef3a2f027e170037e"
+    },
+    {
+      "file": "图1_分环境平均周期收益.png",
+      "size_bytes": 55447,
+      "sha256": "d5592534c1a2172f834e95cba02373f1e64039fde86760f1fb72a404ed7a04cb"
+    },
+    {
+      "file": "图2_分环境波动与回撤.png",
+      "size_bytes": 74271,
+      "sha256": "11d4625922309ad9e7f2936587134725773899d07bed61b6cc0ed0db56ab74f0"
+    },
+    {
+      "file": "图3_分环境换手与成本.png",
+      "size_bytes": 75546,
+      "sha256": "08c4aa3e88eef9af286950ce894c44ba5b1016ec8285967cd4524758b936f653"
+    },
+    {
+      "file": "图4_分环境风险贡献与分散度.png",
+      "size_bytes": 80561,
+      "sha256": "f48ec3f72edef7824d7a6422fd9c772172ae65c8be32461ed2f17c47179f6160"
+    },
+    {
+      "file": "图5_分环境反馈组相对A的配对差异区间.png",
+      "size_bytes": 279954,
+      "sha256": "113c7a374a3b542e0c121db236b5f2a2f4b83b1f98dd63e9cc89c03defe6fad5"
+    },
+    {
+      "file": "报告_分市场环境绩效分析修订版.docx",
+      "size_bytes": 545304,
+      "sha256": "112e238b2ebd59175ee946ae6232a89cbf2a1af12e81a907d1f3e182408d1fa2"
+    },
+    {
+      "file": "报告_分市场环境绩效分析修订版.md",
+      "size_bytes": 5230,
+      "sha256": "52423eb79f24cd0c690b5cd0a7eb8d07b783bc77901fa0a28121cfefb7a50e1b"
+    },
+    {
+      "file": "表1_分环境策略绩效汇总.csv",
+      "size_bytes": 8811,
+      "sha256": "a5d0687b82d3b2a08eb1d4bd84a25a2102452955eabd444c84e3d102d240e81d"
+    },
+    {
+      "file": "表2_周期面板明细_T1对齐.csv",
+      "size_bytes": 365026,
+      "sha256": "e2171cd6bab5bfa197982ac5e2ee1f2b3e663c9248e12c4071bf7112a615bb7b"
+    },
+    {
+      "file": "表3_分环境配对Bootstrap检验.csv",
+      "size_bytes": 29270,
+      "sha256": "99c6361000659a1c0007d61191c9d459f39bb005e6f3a1cc991f469e5d334dc1"
+    },
+    {
+      "file": "规则_市场环境划分规则.json",
+      "size_bytes": 1117,
+      "sha256": "16c67ee2d568aa6c10c1cb5e993104a2931f0608826b43080ff3824c384ccd19"
+    },
+    {
+      "file": "规则_市场环境标签与证据.csv",
+      "size_bytes": 26044,
+      "sha256": "99857c94b5237674b8381f2dfa1eb9d2ad1b81a119cdcde58883be785cc39ac8"
+    }
+  ]
+}
