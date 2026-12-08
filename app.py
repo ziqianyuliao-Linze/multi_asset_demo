@@ -163,8 +163,8 @@ def page_workbench() -> None:
         st.dataframe(frame.style.format({c: "{:.2%}" for c in frame.columns if c != "asset"}), width="stretch", hide_index=True)
         st.caption(f"求解状态：{'收敛' if record.get('solver', {}).get('converged') else '待核查'} · 最大预算误差 {record.get('solver', {}).get('max_budget_error', '未知')}")
     st.subheader("风险预算传导")
-    fig = px.bar(frame, x="asset", y=["risk_budget", "risk_contribution"], barmode="group", color_discrete_sequence=[COLORS["gold"], COLORS["teal"]], title="预算与实际风险贡献")
-    fig.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], legend_title_text="")
+    fig = px.bar(frame, x="asset", y=["risk_budget", "risk_contribution"], barmode="group", text_auto=".1%", color_discrete_sequence=[COLORS["gold"], COLORS["teal"]], title="预算与实际风险贡献")
+    fig.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], legend_title_text="", yaxis={"range": [0, 0.52], "tickformat": ".0%"})
     st.plotly_chart(fig, width="stretch")
 
 
@@ -178,9 +178,15 @@ def page_risk() -> None:
     risk_frame = pd.DataFrame(rows)
     st.dataframe(risk_frame, width="stretch", hide_index=True)
     if not risk_frame.empty:
-        chart = px.bar(risk_frame, x="group", y=["drawdown", "cvar95"], barmode="group", title="A-D 风险反馈对比", color_discrete_sequence=[COLORS["red"], COLORS["gold"]])
-        chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"])
-        st.plotly_chart(chart, width="stretch")
+        c1, c2 = st.columns(2)
+        with c1:
+            drawdown = px.bar(risk_frame, x="group", y="drawdown", text_auto=".2%", title="当前回撤（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
+            drawdown.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"tickformat": ".1%"})
+            st.plotly_chart(drawdown, width="stretch")
+        with c2:
+            cvar = px.bar(risk_frame, x="group", y="cvar95", text_auto=".3%", title="CVaR 95%（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
+            cvar.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"tickformat": ".2%"})
+            st.plotly_chart(cvar, width="stretch")
     st.info("风险中心读取单日期离线样例；A-D 的反馈字段按原归档隔离展示。")
 
 
@@ -224,7 +230,7 @@ def page_results() -> None:
     c1, c2 = st.columns(2)
     with c1:
         cost = frame[["group", "total_cost"]].rename(columns={"group": "组别", "total_cost": "交易成本"})
-        st.plotly_chart(px.bar(cost, x="组别", y="交易成本", title="累计交易成本", color="组别", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]]).update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"]), width="stretch")
+        st.plotly_chart(px.bar(cost, x="组别", y="交易成本", text_auto="¥,.0f", title="累计交易成本", color="组别", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]]).update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"]), width="stretch")
     with c2:
         st.info("传统等权、最小方差、风险平价的正式指标仍未并入当前分支，因此不展示未经核实的数值。")
 
