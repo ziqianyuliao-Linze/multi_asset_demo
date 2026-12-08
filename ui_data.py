@@ -89,6 +89,30 @@ def discover_baseline_metrics() -> list[dict[str, Any]]:
     return result
 
 
+def load_formal_strategy_metrics() -> list[dict[str, Any]]:
+    """Load the copied stage-five A-D metric artifacts for result display."""
+    directory = ROOT / "stage3" / "examples" / "formal_2015_2026" / "results"
+    result = []
+    for path in sorted(directory.glob("metrics_[A-D].json")):
+        payload = _read_json(path)
+        payload["source"] = str(path.relative_to(ROOT)).replace("\\", "/")
+        result.append(payload)
+    return result
+
+
+def load_formal_nav() -> Any:
+    """Return a long DataFrame of A-D NAV curves when the artifacts exist."""
+    import pandas as pd
+
+    directory = ROOT / "stage3" / "examples" / "formal_2015_2026" / "results"
+    frames = []
+    for path in sorted(directory.glob("nav_[A-D].csv")):
+        frame = pd.read_csv(path)
+        frame["group"] = path.stem[-1]
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
 def grouped_records(snapshot: ArchiveSnapshot) -> dict[str, list[dict[str, Any]]]:
     grouped = {group: [] for group in GROUPS}
     for record in snapshot.records:

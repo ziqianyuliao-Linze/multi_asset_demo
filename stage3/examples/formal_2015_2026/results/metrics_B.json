@@ -1,0 +1,65 @@
+{
+  "group": "B",
+  "strategy": "stage4_group_B",
+  "start_date": "2015-09-01",
+  "end_date": "2026-11-20",
+  "days": 2724,
+  "start_nav": 1.0,
+  "end_nav": 1.6035989200773744,
+  "total_return": 0.6035989200773744,
+  "annual_return": 0.044294598951192476,
+  "annual_vol": 0.027268079234493967,
+  "sharpe": 1.057211321568308,
+  "risk_free_annual": 0.015,
+  "max_drawdown": -0.04776497074004937,
+  "calmar": 0.9273448358684515,
+  "cvar_95": 0.0027711875885011537,
+  "total_cost": 1482.3929978708588,
+  "total_turnover": 1.7740178141262093,
+  "annual_turnover": 0.16281367603948324,
+  "monthly_win_rate": 0.7037037037037037,
+  "effective_assets": 1.0918818569970552,
+  "rebalances": 135,
+  "applied_rebalances": 135,
+  "signals": 135,
+  "skipped_signals": 0,
+  "cost_share_of_gross_profit": 0.002063689508021962,
+  "cost_bps_of_initial": 12.456407584170641,
+  "window_days": 250,
+  "cost_rate_one_way": 0.0003,
+  "initial_capital": 1000000.0,
+  "absolute_end_nav": 1908386.3420917771,
+  "mode": "live",
+  "api_called": true,
+  "provider": "deepseek",
+  "initial_conditions": {
+    "initial_nav": 1000000.0,
+    "initial_weights": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "initial_risk_budget": {
+      "510300": 0.3333333333333333,
+      "511010": 0.3333333333333333,
+      "518880": 0.3333333333333333
+    },
+    "confirmed": true,
+    "confirmed_note": "负责人已确认：初始净值 1,000,000；A–D 四组初始资金权重与初始有效风险预算均为等权 1/3；预热期不交易，四组组合历史严格一致（运行后见 summary.json 的 initial_conditions_identical 与 warmup_history_sha256）。",
+    "sensitivity_note": "敏感性分析时复制本配置文件，只修改本块（initial_nav/initial_weights/initial_risk_budget），用 --config 传入；正式主实验保持本文件不变。"
+  },
+  "matrix_sha256": "c8ae2dad303986719d5e68ff1279fd90ce682ca30bbca12e976155e85b70ee98",
+  "backtest_start": "2015-09-01",
+  "backtest_end": "2026-11-20",
+  "api_metadata": {
+    "api_call_count": 405,
+    "token_totals": {
+      "prompt_tokens": 1395591,
+      "completion_tokens": 178759,
+      "total_tokens": 1574350
+    },
+    "models": [
+      "deepseek-flash"
+    ]
+  }
+}

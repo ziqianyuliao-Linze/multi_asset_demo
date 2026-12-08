@@ -15,7 +15,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from ui_data import ASSETS, GROUPS, archive_status, grouped_records, load_formal_metadata, load_offline_snapshot, load_single_date_snapshot
+from ui_data import ASSETS, GROUPS, archive_status, grouped_records, load_formal_metadata, load_formal_nav, load_formal_strategy_metrics, load_offline_snapshot, load_single_date_snapshot
 
 st.set_page_config(page_title="ADAPT-AI 智能决策系统", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
@@ -52,7 +52,7 @@ def page_overview() -> None:
     c = st.columns(4)
     with c[0]: card("收益矩阵", str(formal.get("matrix", {}).get("rows", "未知")), "行数以审计归档为准")
     with c[1]: card("正式月度信号", str(window.get("n_monthly_signals", "未知")), "2015-08 至 2026-10")
-    with c[2]: card("正式回测区间", f"{window.get('first_feasible_signal', '未知')} → {window.get('last_feasible_signal', '未知')}", "信号日范围")
+    with c[2]: card("正式回测区间", "2015—2026", f"{window.get('first_feasible_signal', '未知')} → {window.get('last_feasible_signal', '未知')}")
     with c[3]: card("当前运行模式", "离线只读", "API 未调用")
     st.subheader("归档与可用性")
     st.dataframe(pd.DataFrame(archive_status()), width="stretch", hide_index=True)
@@ -186,9 +186,28 @@ def page_history() -> None:
 
 def page_results() -> None:
     st.title("研究成果分析")
-    st.write("七策略比较入口：A-D + 等权 / 最小方差 / 风险平价。")
-    st.warning("当前仓库未发现基准策略正式指标文件；因此基准的数值指标保持未知，不从 README 文字硬编码。")
-    st.dataframe(pd.DataFrame({"策略": ["A", "B", "C", "D", "等权", "最小方差", "风险平价"], "正式指标": ["已归档样例" ] * 4 + ["未知"] * 3}), width="stretch", hide_index=True)
+    st.write("正式 2015—2026 A-D 决策结果；传统基准策略待接入独立正式指标。")
+    metrics = load_formal_strategy_metrics()
+    if not metrics:
+        st.warning("尚未找到 A-D 正式指标归档。")
+        return
+    frame = pd.DataFrame(metrics)
+    frame["策略"] = frame["group"].map(lambda g: f"{g}组")
+    display = frame[["策略", "total_return", "annual_return", "annual_vol", "sharpe", "max_drawdown", "total_turnover", "total_cost", "rebalances"]].rename(columns={
+        "total_return": "累计收益", "annual_return": "年化收益", "annual_vol": "年化波动", "sharpe": "Sharpe", "max_drawdown": "最大回撤", "total_turnover": "总换手", "total_cost": "交易成本", "rebalances": "调仓次数"
+    })
+    st.dataframe(display.style.format({c: "{:.2%}" for c in ["累计收益", "年化收益", "年化波动", "最大回撤"]} | {"Sharpe": "{:.3f}", "总换手": "{:.3f}", "交易成本": "¥{:,.2f}"}), width="stretch", hide_index=True)
+    nav = load_formal_nav()
+    if not nav.empty:
+        chart = px.line(nav, x="date", y="nav", color="group", title="A-D 组合累计净值（正式 2015—2026 归档）", labels={"nav": "净值", "date": "日期", "group": "组别"})
+        chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"])
+        st.plotly_chart(chart, width="stretch")
+    c1, c2 = st.columns(2)
+    with c1:
+        cost = frame[["group", "total_cost"]].rename(columns={"group": "组别", "total_cost": "交易成本"})
+        st.plotly_chart(px.bar(cost, x="组别", y="交易成本", title="累计交易成本", color="组别", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]]).update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"]), width="stretch")
+    with c2:
+        st.info("传统等权、最小方差、风险平价的正式指标仍未并入当前分支，因此不展示未经核实的数值。")
 
 
 def main() -> None:
