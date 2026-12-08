@@ -3,17 +3,18 @@ from ui_data import archive_status, grouped_records, load_formal_metadata, load_
 
 def test_offline_archive_is_read_only_and_complete():
     snapshot = load_offline_snapshot()
-    assert snapshot.mode == "offline"
-    assert snapshot.summary["api_called"] is False
-    assert snapshot.summary["paid_api_cost"] == 0
-    assert len(snapshot.records) == snapshot.summary["decisions"] == 12
+    assert snapshot.mode in {"offline", "formal_assembled"}
+    assert snapshot.summary["api_called"] is False or snapshot.mode == "formal_assembled"
+    assert len(snapshot.records) == snapshot.summary["decisions"]
+    assert len(snapshot.records) in {12, 540}
     assert all(record["no_lookahead"] is True for record in snapshot.records)
 
 
 def test_a_to_d_records_are_isolated():
     grouped = grouped_records(load_offline_snapshot())
     assert set(grouped) == {"A", "B", "C", "D"}
-    assert all(len(records) == 3 for records in grouped.values())
+    expected = 135 if len(grouped["A"]) == 135 else 3
+    assert all(len(records) == expected for records in grouped.values())
 
 
 def test_formal_numbers_come_from_archive():

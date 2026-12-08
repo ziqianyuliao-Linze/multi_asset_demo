@@ -51,12 +51,13 @@ def page_overview() -> None:
     window = formal.get("backtest_window", {})
     c = st.columns(4)
     with c[0]: card("收益矩阵", str(formal.get("matrix", {}).get("rows", "未知")), "行数以审计归档为准")
-    with c[1]: card("月度信号", str(window.get("n_monthly_signals", "未知")), "正式窗口")
-    with c[2]: card("离线决策样例", str(offline.summary.get("decisions", "未知")), "A-D × 三周期")
-    with c[3]: card("API 调用", "0", "默认离线模式")
+    with c[1]: card("正式月度信号", str(window.get("n_monthly_signals", "未知")), "2015-08 至 2026-10")
+    with c[2]: card("正式回测区间", f"{window.get('first_feasible_signal', '未知')} → {window.get('last_feasible_signal', '未知')}", "信号日范围")
+    with c[3]: card("当前运行模式", "离线只读", "API 未调用")
     st.subheader("归档与可用性")
     st.dataframe(pd.DataFrame(archive_status()), width="stretch", hide_index=True)
-    st.info("正式历史批次与修订/消融批次在当前仓库中分开标识；未找到的批次显示为未知，不用样例结果冒充正式结果。")
+    source_label = "已组装的正式 A-D 归档" if offline.mode == "formal_assembled" else "离线集成样例"
+    st.info(f"当前可直接回放：{source_label} {offline.summary.get('decisions', '未知')} 条；正式、修订与消融批次分开标识，未找到的批次显示为未知。")
 
 
 def _record_frame(record: dict[str, Any]) -> pd.DataFrame:

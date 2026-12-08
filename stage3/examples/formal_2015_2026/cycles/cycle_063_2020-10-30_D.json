@@ -1,0 +1,726 @@
+{
+  "run_id": "stage4-20201030-D-live",
+  "previous_cycle_run_id": "stage4-20200930-D-live",
+  "cycle_index": 63,
+  "mode": "live",
+  "api_called": true,
+  "provider": "deepseek-flash",
+  "group": "D",
+  "signal_date": "2020-10-30",
+  "trade_date": "2020-11-02",
+  "state_context": {
+    "as_of_date": "2020-10-30",
+    "strategic": {
+      "status": "ok",
+      "evidence": [
+        {
+          "name": "pmi",
+          "value": 51.5,
+          "unit": "index",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-09-30",
+          "source": "official"
+        },
+        {
+          "name": "cpi_yoy",
+          "value": 1.7,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-14",
+          "source": "official"
+        },
+        {
+          "name": "ppi_yoy",
+          "value": -2.1,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-14",
+          "source": "official"
+        },
+        {
+          "name": "industrial_yoy",
+          "value": 6.9,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-19",
+          "source": "official"
+        },
+        {
+          "name": "retail_yoy",
+          "value": 3.3,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-19",
+          "source": "official"
+        },
+        {
+          "name": "gdp_yoy",
+          "value": 0.7,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-21",
+          "source": "official"
+        },
+        {
+          "name": "m2_yoy",
+          "value": 10.9,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-16",
+          "source": "official"
+        },
+        {
+          "name": "sf_flow_12m_yoy",
+          "value": 41.7417,
+          "unit": "percent",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-16",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y",
+          "value": 3.85,
+          "unit": "percent",
+          "observation_date": "2020-10-20",
+          "available_date": "2020-10-20",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m",
+          "value": 2.972,
+          "unit": "percent",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y_chg_12m",
+          "value": -35.0,
+          "unit": "bp",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m_chg_60d",
+          "value": 38.2,
+          "unit": "bp",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "official"
+        },
+        {
+          "name": "m2_gdp_ratio",
+          "value": 2.1316,
+          "unit": "ratio",
+          "observation_date": "2020-09-30",
+          "available_date": "2020-10-21",
+          "source": "official"
+        }
+      ]
+    },
+    "tactical": {
+      "status": "ok",
+      "evidence": [
+        {
+          "name": "mom_60d",
+          "value": 0.009121764955452916,
+          "unit": "ratio",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "ma_gap_120d",
+          "value": 0.05533658219142712,
+          "unit": "ratio",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "vol_20d_ann",
+          "value": 0.17037990874167425,
+          "unit": "ratio",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "corr_60d_stock_bond",
+          "value": 0.03639071434648101,
+          "unit": "ratio",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "corr_60d_stock_gold",
+          "value": 0.29081657444333603,
+          "unit": "ratio",
+          "observation_date": "2020-10-30",
+          "available_date": "2020-10-30",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        }
+      ]
+    }
+  },
+  "state_context_digest": {
+    "as_of_date": "2020-10-30",
+    "strategic_status": "ok",
+    "tactical_status": "ok",
+    "strategic_items": 13,
+    "tactical_items": 5,
+    "hash": "06975ff23aedfe2d4e77eab9c7d333100452e640b1eeaa059578ae000092991b"
+  },
+  "state_context_hash": "06975ff23aedfe2d4e77eab9c7d333100452e640b1eeaa059578ae000092991b",
+  "model_input": {
+    "as_of_date": "2020-10-30",
+    "market_features": {
+      "asset_return_20d": {
+        "510300": 0.026100086281276802,
+        "511010": -0.0009910720922357008,
+        "518880": 0.004122648801854867
+      },
+      "asset_return_60d": {
+        "510300": 0.009121764955452916,
+        "511010": -0.008394474730500145,
+        "518880": -0.06636320076665103
+      },
+      "asset_volatility_20d": {
+        "510300": 0.17037990874167425,
+        "511010": 0.018382695490624202,
+        "518880": 0.11203412846244833
+      },
+      "asset_volatility_60d": {
+        "510300": 0.1793260844229246,
+        "511010": 0.020913420077267764,
+        "518880": 0.20141407739401307
+      },
+      "asset_volatility_250d": {
+        "510300": 0.22852725825902645,
+        "511010": 0.035764029127156725,
+        "518880": 0.1825843467247869
+      }
+    },
+    "asset_correlations": {
+      "corr_60d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": 0.03639071434648102,
+          "518880": 0.29081657444333603
+        },
+        "511010": {
+          "510300": 0.03639071434648102,
+          "511010": 1.0,
+          "518880": 0.3504704174949187
+        },
+        "518880": {
+          "510300": 0.29081657444333603,
+          "511010": 0.3504704174949187,
+          "518880": 1.0
+        }
+      },
+      "corr_250d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": -0.433957124087589,
+          "518880": 0.06390286215612509
+        },
+        "511010": {
+          "510300": -0.433957124087589,
+          "511010": 1.0,
+          "518880": 0.24116116745744695
+        },
+        "518880": {
+          "510300": 0.06390286215612509,
+          "511010": 0.24116116745744695,
+          "518880": 1.0
+        }
+      }
+    },
+    "data_quality": {
+      "as_of_date": "2020-10-30",
+      "sample_days_to_date": 1767,
+      "no_lookahead": true,
+      "window_status": {
+        "return_20d": {
+          "required": 20,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "return_60d": {
+          "required": 60,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_20d": {
+          "required": 20,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_60d": {
+          "required": 60,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_250d": {
+          "required": 250,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_60d": {
+          "required": 60,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_250d": {
+          "required": 250,
+          "available": 1767,
+          "sufficient": true,
+          "reason": "ok"
+        }
+      },
+      "insufficient_windows": []
+    },
+    "state_context": {
+      "as_of_date": "2020-10-30",
+      "strategic": {
+        "status": "ok",
+        "evidence": [
+          {
+            "name": "pmi",
+            "value": 51.5,
+            "unit": "index",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-09-30",
+            "source": "official"
+          },
+          {
+            "name": "cpi_yoy",
+            "value": 1.7,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-14",
+            "source": "official"
+          },
+          {
+            "name": "ppi_yoy",
+            "value": -2.1,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-14",
+            "source": "official"
+          },
+          {
+            "name": "industrial_yoy",
+            "value": 6.9,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-19",
+            "source": "official"
+          },
+          {
+            "name": "retail_yoy",
+            "value": 3.3,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-19",
+            "source": "official"
+          },
+          {
+            "name": "gdp_yoy",
+            "value": 0.7,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-21",
+            "source": "official"
+          },
+          {
+            "name": "m2_yoy",
+            "value": 10.9,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-16",
+            "source": "official"
+          },
+          {
+            "name": "sf_flow_12m_yoy",
+            "value": 41.7417,
+            "unit": "percent",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-16",
+            "source": "official"
+          },
+          {
+            "name": "lpr_1y",
+            "value": 3.85,
+            "unit": "percent",
+            "observation_date": "2020-10-20",
+            "available_date": "2020-10-20",
+            "source": "official"
+          },
+          {
+            "name": "shibor_3m",
+            "value": 2.972,
+            "unit": "percent",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "official"
+          },
+          {
+            "name": "lpr_1y_chg_12m",
+            "value": -35.0,
+            "unit": "bp",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "official"
+          },
+          {
+            "name": "shibor_3m_chg_60d",
+            "value": 38.2,
+            "unit": "bp",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "official"
+          },
+          {
+            "name": "m2_gdp_ratio",
+            "value": 2.1316,
+            "unit": "ratio",
+            "observation_date": "2020-09-30",
+            "available_date": "2020-10-21",
+            "source": "official"
+          }
+        ]
+      },
+      "tactical": {
+        "status": "ok",
+        "evidence": [
+          {
+            "name": "mom_60d",
+            "value": 0.009121764955452916,
+            "unit": "ratio",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "ma_gap_120d",
+            "value": 0.05533658219142712,
+            "unit": "ratio",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "vol_20d_ann",
+            "value": 0.17037990874167425,
+            "unit": "ratio",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "corr_60d_stock_bond",
+            "value": 0.03639071434648101,
+            "unit": "ratio",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "corr_60d_stock_gold",
+            "value": 0.29081657444333603,
+            "unit": "ratio",
+            "observation_date": "2020-10-30",
+            "available_date": "2020-10-30",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          }
+        ]
+      }
+    },
+    "feedback": {
+      "portfolio_return": {
+        "d20": 0.0028299630094930084,
+        "d60": -0.009505020878803783
+      },
+      "portfolio_volatility": {
+        "d20": 0.0291123885001907,
+        "d60": 0.03941639773625371
+      },
+      "current_drawdown": -0.014610858407510086,
+      "max_drawdown": -0.24083259242514354,
+      "cvar_95": 0.0059144418353241045,
+      "trigger_flags": {
+        "drawdown": false,
+        "volatility": false,
+        "correlation": false
+      },
+      "risk_contribution": {
+        "510300": 0.4130516879032637,
+        "511010": 0.3865195553353362,
+        "518880": 0.2004287567614001
+      },
+      "budget_deviation": {
+        "510300": 0.008321545571924105,
+        "511010": -9.792096136512773e-05,
+        "518880": -0.008223624610559005
+      },
+      "drawdown_attribution": {
+        "start": "2020-08-05",
+        "end": "2020-10-30",
+        "510300": -0.0019711389330987787,
+        "511010": -0.004891306543166676,
+        "518880": -0.00773968360355516,
+        "transaction_cost": -8.729327689174748e-06
+      },
+      "risk_change_attribution": {
+        "base": "2019-10-21",
+        "510300": {
+          "weight": 0.5247170050792782,
+          "vol": -0.4510222714221301,
+          "corr": -0.009190461819352791,
+          "residual": -0.02468514305284386
+        },
+        "511010": {
+          "weight": -0.16024015739857234,
+          "vol": 0.36896764219196404,
+          "corr": -0.10948064174121085,
+          "residual": -0.04386678095738468
+        },
+        "518880": {
+          "weight": -0.3644768476751547,
+          "vol": 0.08205462922739049,
+          "corr": 0.11867110355501252,
+          "residual": 0.06855192401300397
+        }
+      },
+      "concentration_state": {
+        "510300": 0.4130516879032637,
+        "511010": 0.3865195553353362,
+        "518880": 0.2004287567614001,
+        "neff": 2.776383801179108
+      }
+    }
+  },
+  "model_input_hash": "5c7bb74f3fccbcce3d4bac3734ed75f1ef96e69d340f3d6987f55661bc3ba586",
+  "feedback": {
+    "as_of_date": "2020-10-30",
+    "portfolio_return": {
+      "d20": 0.0028299630094930084,
+      "d60": -0.009505020878803783
+    },
+    "portfolio_volatility": {
+      "d20": 0.0291123885001907,
+      "d60": 0.03941639773625371
+    },
+    "current_drawdown": -0.014610858407510086,
+    "max_drawdown": -0.24083259242514354,
+    "cvar_95": 0.0059144418353241045,
+    "trigger_flags": {
+      "drawdown": false,
+      "volatility": false,
+      "correlation": false
+    },
+    "risk_contribution": {
+      "510300": 0.4130516879032637,
+      "511010": 0.3865195553353362,
+      "518880": 0.2004287567614001
+    },
+    "budget_deviation": {
+      "510300": 0.008321545571924105,
+      "511010": -9.792096136512773e-05,
+      "518880": -0.008223624610559005
+    },
+    "drawdown_attribution": {
+      "start": "2020-08-05",
+      "end": "2020-10-30",
+      "510300": -0.0019711389330987787,
+      "511010": -0.004891306543166676,
+      "518880": -0.00773968360355516,
+      "transaction_cost": -8.729327689174748e-06
+    },
+    "risk_change_attribution": {
+      "base": "2019-10-21",
+      "510300": {
+        "weight": 0.5247170050792782,
+        "vol": -0.4510222714221301,
+        "corr": -0.009190461819352791,
+        "residual": -0.02468514305284386
+      },
+      "511010": {
+        "weight": -0.16024015739857234,
+        "vol": 0.36896764219196404,
+        "corr": -0.10948064174121085,
+        "residual": -0.04386678095738468
+      },
+      "518880": {
+        "weight": -0.3644768476751547,
+        "vol": 0.08205462922739049,
+        "corr": 0.11867110355501252,
+        "residual": 0.06855192401300397
+      }
+    },
+    "concentration_state": {
+      "510300": 0.4130516879032637,
+      "511010": 0.3865195553353362,
+      "518880": 0.2004287567614001,
+      "neff": 2.776383801179108
+    }
+  },
+  "feedback_hash": "79bf7eb43c705c58c54c540a5f33b09999b21c3ee7bdcf84be8438f27cc757d5",
+  "feedback_audit": {
+    "history_start": "2013-07-30",
+    "history_days": 1767,
+    "nav": 1.4982503718119111,
+    "cost_days": 62,
+    "volatility_threshold": 0.04886786892013035,
+    "correlation_z": 1.6238448416736886,
+    "reference_observations": 250,
+    "reference_excludes_signal_day": true,
+    "current_weights": [
+      0.13228349050110458,
+      0.7980916285113138,
+      0.06962488098758161
+    ],
+    "covariance_shrinkage": 0.0,
+    "base_covariance_shrinkage": 0.0
+  },
+  "decision": {
+    "decision_status": "ok",
+    "as_of_date": "2020-10-30",
+    "market_state": "normal",
+    "confidence": 0.78,
+    "decision_summary": "宏观数据处于温和复苏区间，股债60日相关性接近零、长期负相关，分散化条件良好；黄金60日收益为负且波动偏高，但20日波动已明显回落，故小幅下调黄金预算、维持股票与债券均衡略偏股的结构。",
+    "key_evidence": [
+      "战略层数据完整：PMI 51.5、工业同比6.9%、GDP同比0.7%，经济温和修复；CPI 1.7%、PPI -2.1%，通胀压力有限，LPR 1年3.85%且12个月累计下行35bp，流动性环境偏宽松。",
+      "股票20日收益2.61%、60日收益0.91%，20日年化波动17.0%低于60日17.9%和250日22.9%，短期风险回落。",
+      "债券20日收益-0.10%、60日-0.84%，波动率仅1.8%-2.1%，为组合提供稳定器；股债60日相关性0.036、250日-0.434，分散效果显著。",
+      "黄金60日收益-6.64%、60日波动20.1%高于250日18.3%，但20日波动已降至11.2%，呈短期企稳迹象。",
+      "组合反馈：20日收益0.28%、60日-0.95%，当前回撤-1.46%远小于历史最大回撤-24.08%，回撤/波动/相关性预警均未触发；实际风险贡献与目标预算偏差均在1个百分点以内，风险集中度Neff 2.78，结构均衡。",
+      "回撤归因显示黄金贡献最大（-0.77%），其次债券（-0.49%）、股票（-0.20%），支持小幅下调黄金预算。"
+    ],
+    "failure_assumption": "假设股债负相关与黄金短期波动回落能够延续；若经济复苏超预期推升利率、股债相关性转正或黄金波动再度放大，则当前预算结构需重新评估。",
+    "risk_budget": {
+      "510300": 0.42,
+      "511010": 0.38,
+      "518880": 0.2
+    }
+  },
+  "decision_metadata": {
+    "model": "deepseek-flash",
+    "finish_reason": "stop",
+    "attempt": 1,
+    "elapsed_seconds": 3.4348,
+    "prompt_tokens": 4191,
+    "completion_tokens": 508,
+    "total_tokens": 4699,
+    "reasoning_tokens": null,
+    "reasoning_content": null,
+    "response_id": "81b3c2a7-8ecf-4ff5-941b-6251c91019ff",
+    "requested_at": "2026-12-03T23:37:55.521326+08:00",
+    "request_params": {
+      "model": "deepseek-flash",
+      "temperature": 0.1,
+      "max_tokens": 4096,
+      "response_format": {
+        "type": "json_object"
+      },
+      "thinking": "disabled",
+      "stream": false,
+      "tools_enabled": false
+    },
+    "cache_hit_tokens": 3584,
+    "cache_miss_tokens": 607,
+    "cache_tokens_known": true,
+    "cost_cny": 0.00271068,
+    "cost_basis": "usage prompt_cache_hit/miss tokens",
+    "cost_uncertain": false,
+    "cost_is_upper_bound": false,
+    "pricing_period": "off_peak",
+    "pricing_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "pricing_effective_date": "2026-09-10",
+    "budget_limit_cny": 20.0,
+    "budget_spent_cny": 0.621345,
+    "budget_uncertain_cny": 0.0,
+    "budget_remaining_cny": 19.378655
+  },
+  "state_before": {
+    "nav": 1498250.3718119198,
+    "closing_weights": {
+      "510300": 0.13228349050110458,
+      "511010": 0.7980916285113138,
+      "518880": 0.06962488098758161
+    },
+    "effective_budget": {
+      "510300": 0.4047301423313396,
+      "511010": 0.38661747629670135,
+      "518880": 0.2086523813719591
+    },
+    "history_end": "2020-10-30"
+  },
+  "smoothed_risk_budget": {
+    "510300": 0.4123650711656698,
+    "511010": 0.38330873814835065,
+    "518880": 0.20432619068597957
+  },
+  "target_weights": {
+    "510300": 0.13228349050110458,
+    "511010": 0.7980916285113138,
+    "518880": 0.06962488098758161
+  },
+  "solver": {
+    "weights": [
+      0.13228349050110458,
+      0.7980916285113138,
+      0.06962488098758161
+    ],
+    "rc_pct": [
+      0.4130516879032637,
+      0.3865195553353362,
+      0.2004287567614001
+    ],
+    "iters": 0,
+    "converged": true,
+    "max_budget_error": 0.0038974339245794742,
+    "method": "fixed_point",
+    "shrinkage": 0.0
+  },
+  "fallback_used": false,
+  "fallback_action": "model_decision",
+  "fallback_reason": null,
+  "ledger_period_status": "applied",
+  "trade": {
+    "amounts": {
+      "510300": -613.0485080045473,
+      "511010": 1204.3335854324978,
+      "518880": -592.0078944240959
+    },
+    "cost_amount": 0.7228169960346266,
+    "cost_rate": 4.824407252844413e-07,
+    "turnover": 0.000801828075036731
+  },
+  "state_after": {
+    "nav": 1502434.8134734975,
+    "holdings": {
+      "510300": 0.13228349050110458,
+      "511010": 0.7980916285113138,
+      "518880": 0.06962488098758161
+    },
+    "effective_budget": {
+      "510300": 0.4123650711656698,
+      "511010": 0.38330873814835065,
+      "518880": 0.20432619068597957
+    }
+  },
+  "feedback_used_next_round": "2020-11-30",
+  "no_lookahead": true,
+  "covariance_shrinkage": 0.0
+}

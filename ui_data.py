@@ -20,10 +20,14 @@ def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _load_cycle_records(directory: Path) -> list[dict[str, Any]]:
+def _load_cycle_records(directory: Path, assembled_formal: bool = False) -> list[dict[str, Any]]:
     records = []
     for path in sorted(directory.glob("cycle_*_*.json")):
-        records.append(_read_json(path))
+        record = _read_json(path)
+        if assembled_formal:
+            group = record.get("group") or record.get("experiment_group")
+            record["archive_batch"] = "ablation_S0-S2" if group in {"A", "B", "C"} else "formal_S3_reuse"
+        records.append(record)
     return records
 
 
@@ -36,6 +40,23 @@ class ArchiveSnapshot:
 
 
 def load_offline_snapshot() -> ArchiveSnapshot:
+    formal_directory = ROOT / "stage3" / "examples" / "formal_2015_2026" / "cycles"
+    if formal_directory.exists():
+        records = _load_cycle_records(formal_directory, assembled_formal=True)
+        if records:
+            dates = sorted({r.get("signal_date") for r in records if r.get("signal_date")})
+            groups = sorted({r.get("group") for r in records if r.get("group")})
+            summary = {
+                "status": "verified_assembled",
+                "decisions": len(records),
+                "cycles": len(dates),
+                "groups": groups,
+                "signal_start": dates[0] if dates else None,
+                "signal_end": dates[-1] if dates else None,
+                "api_called": any(r.get("api_called") or r.get("decision_metadata", {}).get("api_called") for r in records),
+                "archive_batches": "A-C from stage5_ablation_2015-2026; D from stage5_live_2015-2026",
+            }
+            return ArchiveSnapshot("formal_assembled", summary, records, str(formal_directory))
     directory = ROOT / "stage3" / "examples" / "multiperiod_3m_2026"
     summary_path = directory / "summary.json"
     if not summary_path.exists():
@@ -86,9 +107,10 @@ def archive_status() -> list[dict[str, Any]]:
     formal = load_formal_metadata()
     offline = load_offline_snapshot()
     baselines = discover_baseline_metrics()
+    formal_label = "正式 A-D 决策归档" if offline.mode == "formal_assembled" else "离线 A-D 三周期样例"
     rows = [
         {"batch": "正式历史回测元数据", "status": "verified" if formal.get("backtest_window") else "unknown", "detail": formal.get("backtest_window", {})},
-        {"batch": "离线 A-D 三周期样例", "status": "verified" if offline.records else "missing", "detail": offline.summary},
+        {"batch": formal_label, "status": "verified" if offline.records else "missing", "detail": offline.summary},
         {"batch": "基准策略正式指标", "status": "verified" if baselines else "unknown", "detail": f"发现 {len(baselines)} 个指标文件"},
         {"batch": "修订批次", "status": "unknown", "detail": "当前仓库未发现可识别的修订归档"},
         {"batch": "消融批次", "status": "unknown", "detail": "当前仓库未发现可识别的消融归档"},

@@ -1,0 +1,437 @@
+{
+  "run_id": "stage4-20160831-A-live",
+  "previous_cycle_run_id": "stage4-20160729-A-live",
+  "cycle_index": 13,
+  "mode": "live",
+  "api_called": true,
+  "provider": "deepseek-flash",
+  "group": "A",
+  "signal_date": "2016-08-31",
+  "trade_date": "2016-09-01",
+  "state_context": {
+    "as_of_date": "2016-08-31",
+    "strategic": {
+      "status": "missing",
+      "evidence": []
+    },
+    "tactical": {
+      "status": "missing",
+      "evidence": []
+    }
+  },
+  "state_context_digest": {
+    "as_of_date": "2016-08-31",
+    "strategic_status": "missing",
+    "tactical_status": "missing",
+    "strategic_items": 0,
+    "tactical_items": 0,
+    "hash": "2a42edace9e0bbfe26d907fd5f06325ee84c168c4af42ece1e6dedb12674e32c"
+  },
+  "state_context_hash": "2a42edace9e0bbfe26d907fd5f06325ee84c168c4af42ece1e6dedb12674e32c",
+  "model_input": {
+    "as_of_date": "2016-08-31",
+    "market_features": {
+      "asset_return_20d": {
+        "510300": 0.04631058968817525,
+        "511010": 0.001509407158141407,
+        "518880": -0.03056318681318726
+      },
+      "asset_return_60d": {
+        "510300": 0.06672961913755038,
+        "511010": 0.01828998564606299,
+        "518880": 0.07706982067913071
+      },
+      "asset_volatility_20d": {
+        "510300": 0.13343376339608096,
+        "511010": 0.01588666100879494,
+        "518880": 0.1254121236873505
+      },
+      "asset_volatility_60d": {
+        "510300": 0.14286364374993885,
+        "511010": 0.013780412595038628,
+        "518880": 0.17252727415721883
+      },
+      "asset_volatility_250d": {
+        "510300": 0.2863514351020651,
+        "511010": 0.02418141281072712,
+        "518880": 0.14656277823108374
+      }
+    },
+    "asset_correlations": {
+      "corr_60d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": -0.1484222763779102,
+          "518880": -0.3025620309360088
+        },
+        "511010": {
+          "510300": -0.1484222763779102,
+          "511010": 1.0,
+          "518880": 0.2881056271176724
+        },
+        "518880": {
+          "510300": -0.3025620309360088,
+          "511010": 0.2881056271176724,
+          "518880": 1.0
+        }
+      },
+      "corr_250d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": -0.041058192455626245,
+          "518880": -0.07515421922353839
+        },
+        "511010": {
+          "510300": -0.041058192455626245,
+          "511010": 1.0,
+          "518880": 0.1699637565100644
+        },
+        "518880": {
+          "510300": -0.07515421922353839,
+          "511010": 0.1699637565100644,
+          "518880": 1.0
+        }
+      }
+    },
+    "data_quality": {
+      "as_of_date": "2016-08-31",
+      "sample_days_to_date": 757,
+      "no_lookahead": true,
+      "window_status": {
+        "return_20d": {
+          "required": 20,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "return_60d": {
+          "required": 60,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_20d": {
+          "required": 20,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_60d": {
+          "required": 60,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_250d": {
+          "required": 250,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_60d": {
+          "required": 60,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_250d": {
+          "required": 250,
+          "available": 757,
+          "sufficient": true,
+          "reason": "ok"
+        }
+      },
+      "insufficient_windows": []
+    },
+    "state_context": {
+      "as_of_date": "2016-08-31",
+      "strategic": {
+        "status": "missing",
+        "evidence": []
+      },
+      "tactical": {
+        "status": "missing",
+        "evidence": []
+      }
+    },
+    "feedback": {
+      "portfolio_return": {
+        "d20": 0.0001128215162788937,
+        "d60": 0.029683851674548567
+      },
+      "portfolio_volatility": {
+        "d20": 0.021942338274610024,
+        "d60": 0.027251312852393548
+      },
+      "current_drawdown": -0.146570287109696,
+      "max_drawdown": -0.24083259242514354,
+      "cvar_95": 0.0070767575844129325,
+      "trigger_flags": {
+        "drawdown": true,
+        "volatility": false,
+        "correlation": false
+      },
+      "risk_contribution": {
+        "510300": 0.262040794701722,
+        "511010": 0.401971031872899,
+        "518880": 0.33598817342537896
+      },
+      "budget_deviation": {
+        "510300": -0.038189511287861355,
+        "511010": 0.009514163383315677,
+        "518880": 0.028675347904545623
+      },
+      "drawdown_attribution": {
+        "start": "2015-06-08",
+        "end": "2016-08-31",
+        "510300": -0.1992933779868116,
+        "511010": 0.03227372504026219,
+        "518880": 0.02071678309805379,
+        "transaction_cost": -0.00026741726120052995
+      },
+      "risk_change_attribution": {
+        "base": "2015-08-24",
+        "510300": {
+          "weight": -0.043474437838586504,
+          "vol": -0.030773307152509585,
+          "corr": 0.026006617892537772,
+          "residual": -0.6299867633365877
+        },
+        "511010": {
+          "weight": 0.01165316762340553,
+          "vol": 1.3024036097644338e-05,
+          "corr": 0.002893414924917247,
+          "residual": 0.386724397101249
+        },
+        "518880": {
+          "weight": 0.031821270214671404,
+          "vol": 0.030760283119268813,
+          "corr": -0.028900032817205653,
+          "residual": 0.243262366232742
+        }
+      },
+      "concentration_state": {
+        "510300": 0.262040794701722,
+        "511010": 0.401971031872899,
+        "518880": 0.33598817342537896,
+        "neff": 2.9143121590932415
+      }
+    }
+  },
+  "model_input_hash": "a48a129eb7b1d067d886d94dceacda26594a046d30c574e59b68d6bfed744738",
+  "feedback": {
+    "as_of_date": "2016-08-31",
+    "portfolio_return": {
+      "d20": 0.0001128215162788937,
+      "d60": 0.029683851674548567
+    },
+    "portfolio_volatility": {
+      "d20": 0.021942338274610024,
+      "d60": 0.027251312852393548
+    },
+    "current_drawdown": -0.146570287109696,
+    "max_drawdown": -0.24083259242514354,
+    "cvar_95": 0.0070767575844129325,
+    "trigger_flags": {
+      "drawdown": true,
+      "volatility": false,
+      "correlation": false
+    },
+    "risk_contribution": {
+      "510300": 0.262040794701722,
+      "511010": 0.401971031872899,
+      "518880": 0.33598817342537896
+    },
+    "budget_deviation": {
+      "510300": -0.038189511287861355,
+      "511010": 0.009514163383315677,
+      "518880": 0.028675347904545623
+    },
+    "drawdown_attribution": {
+      "start": "2015-06-08",
+      "end": "2016-08-31",
+      "510300": -0.1992933779868116,
+      "511010": 0.03227372504026219,
+      "518880": 0.02071678309805379,
+      "transaction_cost": -0.00026741726120052995
+    },
+    "risk_change_attribution": {
+      "base": "2015-08-24",
+      "510300": {
+        "weight": -0.043474437838586504,
+        "vol": -0.030773307152509585,
+        "corr": 0.026006617892537772,
+        "residual": -0.6299867633365877
+      },
+      "511010": {
+        "weight": 0.01165316762340553,
+        "vol": 1.3024036097644338e-05,
+        "corr": 0.002893414924917247,
+        "residual": 0.386724397101249
+      },
+      "518880": {
+        "weight": 0.031821270214671404,
+        "vol": 0.030760283119268813,
+        "corr": -0.028900032817205653,
+        "residual": 0.243262366232742
+      }
+    },
+    "concentration_state": {
+      "510300": 0.262040794701722,
+      "511010": 0.401971031872899,
+      "518880": 0.33598817342537896,
+      "neff": 2.9143121590932415
+    }
+  },
+  "feedback_hash": "c9c37fd1d0df6f5b59dbb0d25d73ea0eed6fe68b00fe6ae366ca4224c4fd9b36",
+  "feedback_audit": {
+    "history_start": "2013-07-30",
+    "history_days": 757,
+    "nav": 1.266042323056157,
+    "cost_days": 12,
+    "volatility_threshold": 0.043866520331830826,
+    "correlation_z": -1.4209041060363814,
+    "reference_observations": 250,
+    "reference_excludes_signal_day": true,
+    "current_weights": [
+      0.06261163445931638,
+      0.814145087989221,
+      0.12324327755146261
+    ],
+    "covariance_shrinkage": 0.0,
+    "base_covariance_shrinkage": 0.0
+  },
+  "decision": {
+    "decision_status": "ok",
+    "as_of_date": "2016-08-31",
+    "market_state": "risk_elevated",
+    "confidence": 0.62,
+    "decision_summary": "股票20日反弹但60日波动仍高、组合回撤触发预警，黄金短期回撤且与债券正相关削弱分散，债券低波动提供稳定器；在战略与战术证据缺失下，维持偏防御但保留股票与黄金风险预算。",
+    "key_evidence": [
+      "510300近20日收益4.63%、60日6.67%，但250日波动28.64%显著高于债券和黄金，股票风险仍偏高。",
+      "518880近20日收益-3.06%，60日波动17.25%高于20日12.54%，短期动能转弱且波动抬升。",
+      "511010波动率20日1.59%、60日1.38%，为三者最低，且与510300的60日相关性-0.148，具分散作用。",
+      "组合当前回撤-14.66%触发回撤预警，最大回撤-24.08%，风险反馈显示防御必要性。",
+      "实际风险贡献511010为40.20%、518880为33.60%、510300为26.20%，黄金实际贡献高于其目标预算约2.87个百分点。",
+      "回撤归因显示510300贡献-19.93%，是主要拖累，债券和黄金分别正贡献3.23%和2.07%。",
+      "战略层与战术层证据均缺失，降低对中长期和短期方向判断的依赖，置信度相应下调。"
+    ],
+    "failure_assumption": "假设历史波动与相关性结构在下一期大体延续，且组合回撤预警反映的是持续风险而非短期噪声；若股票波动快速回落或黄金与债券相关性转负，则防御性预算可能偏保守。",
+    "risk_budget": {
+      "510300": 0.3,
+      "511010": 0.42,
+      "518880": 0.28
+    }
+  },
+  "decision_metadata": {
+    "model": "deepseek-flash",
+    "finish_reason": "stop",
+    "attempt": 1,
+    "elapsed_seconds": 2.6119,
+    "prompt_tokens": 3082,
+    "completion_tokens": 432,
+    "total_tokens": 3514,
+    "reasoning_tokens": null,
+    "reasoning_content": null,
+    "response_id": "71117733-a9aa-4e04-8dfe-f93c1dd7371f",
+    "requested_at": "2026-12-07T09:06:09.355973+08:00",
+    "request_params": {
+      "model": "deepseek-flash",
+      "temperature": 0.1,
+      "max_tokens": 4096,
+      "response_format": {
+        "type": "json_object"
+      },
+      "thinking": "disabled",
+      "stream": false,
+      "tools_enabled": false
+    },
+    "cache_hit_tokens": 2304,
+    "cache_miss_tokens": 778,
+    "cache_tokens_known": true,
+    "cost_cny": 0.00510416,
+    "cost_basis": "usage prompt_cache_hit/miss tokens",
+    "cost_uncertain": false,
+    "cost_is_upper_bound": false,
+    "pricing_period": "peak",
+    "pricing_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "pricing_effective_date": "2026-09-10",
+    "budget_limit_cny": 20.0,
+    "budget_spent_cny": 0.20984448,
+    "budget_uncertain_cny": 0.0,
+    "budget_remaining_cny": 19.79015552
+  },
+  "state_before": {
+    "nav": 1266042.3230561528,
+    "closing_weights": {
+      "510300": 0.06261163445931638,
+      "511010": 0.814145087989221,
+      "518880": 0.12324327755146261
+    },
+    "effective_budget": {
+      "510300": 0.30023030598958333,
+      "511010": 0.39245686848958333,
+      "518880": 0.30731282552083333
+    },
+    "history_end": "2016-08-31"
+  },
+  "smoothed_risk_budget": {
+    "510300": 0.30011515299479163,
+    "511010": 0.40622843424479166,
+    "518880": 0.29365641276041665
+  },
+  "target_weights": {
+    "510300": 0.06696130332617357,
+    "511010": 0.8178976063071863,
+    "518880": 0.11514109036663997
+  },
+  "solver": {
+    "weights": [
+      0.06696130332617357,
+      0.8178976063071863,
+      0.11514109036663997
+    ],
+    "rc_pct": [
+      0.30425771950862074,
+      0.40130869932119495,
+      0.29443358117018426
+    ],
+    "iters": 1,
+    "converged": true,
+    "max_budget_error": 0.004919734923596708,
+    "method": "fixed_point",
+    "shrinkage": 0.0
+  },
+  "fallback_used": false,
+  "fallback_action": "model_decision",
+  "fallback_reason": null,
+  "ledger_period_status": "applied",
+  "trade": {
+    "amounts": {
+      "510300": 6179.291507904723,
+      "511010": 3921.84451884008,
+      "518880": -10107.19852711138
+    },
+    "cost_amount": 6.062500366298993,
+    "cost_rate": 4.78854478708458e-06,
+    "turnover": 0.007996869511951669
+  },
+  "state_after": {
+    "nav": 1263509.2745733578,
+    "holdings": {
+      "510300": 0.06696130332617357,
+      "511010": 0.8178976063071863,
+      "518880": 0.11514109036663997
+    },
+    "effective_budget": {
+      "510300": 0.30011515299479163,
+      "511010": 0.40622843424479166,
+      "518880": 0.29365641276041665
+    }
+  },
+  "feedback_used_next_round": "2016-09-30",
+  "no_lookahead": true,
+  "covariance_shrinkage": 0.0,
+  "feedback_profile": "D",
+  "state_layers": []
+}

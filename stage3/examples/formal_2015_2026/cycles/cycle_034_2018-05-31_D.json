@@ -1,0 +1,726 @@
+{
+  "run_id": "stage4-20180531-D-live",
+  "previous_cycle_run_id": "stage4-20180427-D-live",
+  "cycle_index": 34,
+  "mode": "live",
+  "api_called": true,
+  "provider": "deepseek-flash",
+  "group": "D",
+  "signal_date": "2018-05-31",
+  "trade_date": "2018-06-01",
+  "state_context": {
+    "as_of_date": "2018-05-31",
+    "strategic": {
+      "status": "ok",
+      "evidence": [
+        {
+          "name": "pmi",
+          "value": 51.9,
+          "unit": "index",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "official"
+        },
+        {
+          "name": "cpi_yoy",
+          "value": 1.8,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-14",
+          "source": "official"
+        },
+        {
+          "name": "ppi_yoy",
+          "value": 3.4,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-14",
+          "source": "official"
+        },
+        {
+          "name": "industrial_yoy",
+          "value": 7.0,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-21",
+          "source": "official"
+        },
+        {
+          "name": "retail_yoy",
+          "value": 9.4,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-21",
+          "source": "official"
+        },
+        {
+          "name": "gdp_yoy",
+          "value": 6.9,
+          "unit": "percent",
+          "observation_date": "2018-03-31",
+          "available_date": "2018-04-23",
+          "source": "official"
+        },
+        {
+          "name": "m2_yoy",
+          "value": 8.3,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-16",
+          "source": "official"
+        },
+        {
+          "name": "sf_flow_12m_yoy",
+          "value": 0.8068,
+          "unit": "percent",
+          "observation_date": "2018-04-30",
+          "available_date": "2018-05-16",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y",
+          "value": 4.31,
+          "unit": "percent",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m",
+          "value": 4.329,
+          "unit": "percent",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "official"
+        },
+        {
+          "name": "lpr_1y_chg_12m",
+          "value": 1.0,
+          "unit": "bp",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "official"
+        },
+        {
+          "name": "shibor_3m_chg_60d",
+          "value": -39.01,
+          "unit": "bp",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "official"
+        },
+        {
+          "name": "m2_gdp_ratio",
+          "value": 2.0048,
+          "unit": "ratio",
+          "observation_date": "2018-03-31",
+          "available_date": "2018-04-23",
+          "source": "official"
+        }
+      ]
+    },
+    "tactical": {
+      "status": "ok",
+      "evidence": [
+        {
+          "name": "mom_60d",
+          "value": -0.05445052212829404,
+          "unit": "ratio",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "ma_gap_120d",
+          "value": -0.05079871551705073,
+          "unit": "ratio",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "vol_20d_ann",
+          "value": 0.16522788876107866,
+          "unit": "ratio",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "corr_60d_stock_bond",
+          "value": -0.18703230251194963,
+          "unit": "ratio",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        },
+        {
+          "name": "corr_60d_stock_gold",
+          "value": -0.27810333435322443,
+          "unit": "ratio",
+          "observation_date": "2018-05-31",
+          "available_date": "2018-05-31",
+          "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+        }
+      ]
+    }
+  },
+  "state_context_digest": {
+    "as_of_date": "2018-05-31",
+    "strategic_status": "ok",
+    "tactical_status": "ok",
+    "strategic_items": 13,
+    "tactical_items": 5,
+    "hash": "a9a80d6300db168b2f8b944b2d835c1f44dde25f376a518a3241431f40b0f8d7"
+  },
+  "state_context_hash": "a9a80d6300db168b2f8b944b2d835c1f44dde25f376a518a3241431f40b0f8d7",
+  "model_input": {
+    "as_of_date": "2018-05-31",
+    "market_features": {
+      "asset_return_20d": {
+        "510300": 0.003959873284054893,
+        "511010": -0.0024815882164582748,
+        "518880": 0.000745156482861109
+      },
+      "asset_return_60d": {
+        "510300": -0.05445052212829404,
+        "511010": 0.010569852941176183,
+        "518880": -0.005185185185186403
+      },
+      "asset_volatility_20d": {
+        "510300": 0.16522788876107866,
+        "511010": 0.013727020307390722,
+        "518880": 0.05871202307827347
+      },
+      "asset_volatility_60d": {
+        "510300": 0.17343400900732164,
+        "511010": 0.019691533979583717,
+        "518880": 0.06521814368437284
+      },
+      "asset_volatility_250d": {
+        "510300": 0.15066111268047377,
+        "511010": 0.01909683946498431,
+        "518880": 0.07551446650762601
+      }
+    },
+    "asset_correlations": {
+      "corr_60d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": -0.18703230251194963,
+          "518880": -0.2781033343532245
+        },
+        "511010": {
+          "510300": -0.18703230251194963,
+          "511010": 1.0,
+          "518880": 0.23247989659886586
+        },
+        "518880": {
+          "510300": -0.2781033343532245,
+          "511010": 0.23247989659886586,
+          "518880": 1.0
+        }
+      },
+      "corr_250d": {
+        "510300": {
+          "510300": 1.0,
+          "511010": -0.10283663432465069,
+          "518880": -0.0337957081967082
+        },
+        "511010": {
+          "510300": -0.10283663432465069,
+          "511010": 1.0,
+          "518880": 0.11377216255072935
+        },
+        "518880": {
+          "510300": -0.0337957081967082,
+          "511010": 0.11377216255072935,
+          "518880": 1.0
+        }
+      }
+    },
+    "data_quality": {
+      "as_of_date": "2018-05-31",
+      "sample_days_to_date": 1180,
+      "no_lookahead": true,
+      "window_status": {
+        "return_20d": {
+          "required": 20,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "return_60d": {
+          "required": 60,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_20d": {
+          "required": 20,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_60d": {
+          "required": 60,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "volatility_250d": {
+          "required": 250,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_60d": {
+          "required": 60,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        },
+        "corr_250d": {
+          "required": 250,
+          "available": 1180,
+          "sufficient": true,
+          "reason": "ok"
+        }
+      },
+      "insufficient_windows": []
+    },
+    "state_context": {
+      "as_of_date": "2018-05-31",
+      "strategic": {
+        "status": "ok",
+        "evidence": [
+          {
+            "name": "pmi",
+            "value": 51.9,
+            "unit": "index",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "official"
+          },
+          {
+            "name": "cpi_yoy",
+            "value": 1.8,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-14",
+            "source": "official"
+          },
+          {
+            "name": "ppi_yoy",
+            "value": 3.4,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-14",
+            "source": "official"
+          },
+          {
+            "name": "industrial_yoy",
+            "value": 7.0,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-21",
+            "source": "official"
+          },
+          {
+            "name": "retail_yoy",
+            "value": 9.4,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-21",
+            "source": "official"
+          },
+          {
+            "name": "gdp_yoy",
+            "value": 6.9,
+            "unit": "percent",
+            "observation_date": "2018-03-31",
+            "available_date": "2018-04-23",
+            "source": "official"
+          },
+          {
+            "name": "m2_yoy",
+            "value": 8.3,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-16",
+            "source": "official"
+          },
+          {
+            "name": "sf_flow_12m_yoy",
+            "value": 0.8068,
+            "unit": "percent",
+            "observation_date": "2018-04-30",
+            "available_date": "2018-05-16",
+            "source": "official"
+          },
+          {
+            "name": "lpr_1y",
+            "value": 4.31,
+            "unit": "percent",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "official"
+          },
+          {
+            "name": "shibor_3m",
+            "value": 4.329,
+            "unit": "percent",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "official"
+          },
+          {
+            "name": "lpr_1y_chg_12m",
+            "value": 1.0,
+            "unit": "bp",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "official"
+          },
+          {
+            "name": "shibor_3m_chg_60d",
+            "value": -39.01,
+            "unit": "bp",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "official"
+          },
+          {
+            "name": "m2_gdp_ratio",
+            "value": 2.0048,
+            "unit": "ratio",
+            "observation_date": "2018-03-31",
+            "available_date": "2018-04-23",
+            "source": "official"
+          }
+        ]
+      },
+      "tactical": {
+        "status": "ok",
+        "evidence": [
+          {
+            "name": "mom_60d",
+            "value": -0.05445052212829404,
+            "unit": "ratio",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "ma_gap_120d",
+            "value": -0.05079871551705073,
+            "unit": "ratio",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "vol_20d_ann",
+            "value": 0.16522788876107866,
+            "unit": "ratio",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "corr_60d_stock_bond",
+            "value": -0.18703230251194963,
+            "unit": "ratio",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          },
+          {
+            "name": "corr_60d_stock_gold",
+            "value": -0.27810333435322443,
+            "unit": "ratio",
+            "observation_date": "2018-05-31",
+            "available_date": "2018-05-31",
+            "source": "data/unified_returns.xlsx#sha256:c8ae2dad3039"
+          }
+        ]
+      }
+    },
+    "feedback": {
+      "portfolio_return": {
+        "d20": -0.0013740693733230724,
+        "d60": 0.0005927676828494377
+      },
+      "portfolio_volatility": {
+        "d20": 0.02159346998688018,
+        "d60": 0.022824097455474507
+      },
+      "current_drawdown": -0.12889624051393267,
+      "max_drawdown": -0.24083259242514354,
+      "cvar_95": 0.004071694605552824,
+      "trigger_flags": {
+        "drawdown": true,
+        "volatility": false,
+        "correlation": false
+      },
+      "risk_contribution": {
+        "510300": 0.3844691301336788,
+        "511010": 0.3796217705289915,
+        "518880": 0.23590909933732981
+      },
+      "budget_deviation": {
+        "510300": 0.04715304488061267,
+        "511010": -0.034926658999182236,
+        "518880": -0.012226385881430435
+      },
+      "drawdown_attribution": {
+        "start": "2015-06-08",
+        "end": "2018-05-31",
+        "510300": -0.17329181474336816,
+        "511010": 0.028618295247191432,
+        "518880": 0.016245691132906474,
+        "transaction_cost": -0.0004684121506602978
+      },
+      "risk_change_attribution": {
+        "base": "2017-05-23",
+        "510300": {
+          "weight": -0.219728450501222,
+          "vol": 0.28504294911912975,
+          "corr": -0.003120460315142459,
+          "residual": -0.026504603252597986
+        },
+        "511010": {
+          "weight": 0.12224232596724781,
+          "vol": -0.12578787639550004,
+          "corr": -0.037195065902273505,
+          "residual": 0.022135908037570276
+        },
+        "518880": {
+          "weight": 0.09748612452842308,
+          "vol": -0.15925507272640527,
+          "corr": 0.04031552622296708,
+          "residual": 0.004368695217803406
+        }
+      },
+      "concentration_state": {
+        "510300": 0.3844691301336788,
+        "511010": 0.3796217705289915,
+        "518880": 0.23590909933732981,
+        "neff": 2.877016433130533
+      }
+    }
+  },
+  "model_input_hash": "e9d9f82041b7feffef56ca02f792bc2bed8fb282450fe49ebf9724fdf992b39d",
+  "feedback": {
+    "as_of_date": "2018-05-31",
+    "portfolio_return": {
+      "d20": -0.0013740693733230724,
+      "d60": 0.0005927676828494377
+    },
+    "portfolio_volatility": {
+      "d20": 0.02159346998688018,
+      "d60": 0.022824097455474507
+    },
+    "current_drawdown": -0.12889624051393267,
+    "max_drawdown": -0.24083259242514354,
+    "cvar_95": 0.004071694605552824,
+    "trigger_flags": {
+      "drawdown": true,
+      "volatility": false,
+      "correlation": false
+    },
+    "risk_contribution": {
+      "510300": 0.3844691301336788,
+      "511010": 0.3796217705289915,
+      "518880": 0.23590909933732981
+    },
+    "budget_deviation": {
+      "510300": 0.04715304488061267,
+      "511010": -0.034926658999182236,
+      "518880": -0.012226385881430435
+    },
+    "drawdown_attribution": {
+      "start": "2015-06-08",
+      "end": "2018-05-31",
+      "510300": -0.17329181474336816,
+      "511010": 0.028618295247191432,
+      "518880": 0.016245691132906474,
+      "transaction_cost": -0.0004684121506602978
+    },
+    "risk_change_attribution": {
+      "base": "2017-05-23",
+      "510300": {
+        "weight": -0.219728450501222,
+        "vol": 0.28504294911912975,
+        "corr": -0.003120460315142459,
+        "residual": -0.026504603252597986
+      },
+      "511010": {
+        "weight": 0.12224232596724781,
+        "vol": -0.12578787639550004,
+        "corr": -0.037195065902273505,
+        "residual": 0.022135908037570276
+      },
+      "518880": {
+        "weight": 0.09748612452842308,
+        "vol": -0.15925507272640527,
+        "corr": 0.04031552622296708,
+        "residual": 0.004368695217803406
+      }
+    },
+    "concentration_state": {
+      "510300": 0.3844691301336788,
+      "511010": 0.3796217705289915,
+      "518880": 0.23590909933732981,
+      "neff": 2.877016433130533
+    }
+  },
+  "feedback_hash": "2a28898ae9dc811b5afcc75823c041d0a5a2534a8ff78c87ba51bb903a753c49",
+  "feedback_audit": {
+    "history_start": "2013-07-30",
+    "history_days": 1180,
+    "nav": 1.2922613434065524,
+    "cost_days": 33,
+    "volatility_threshold": 0.03614277982262655,
+    "correlation_z": -0.8022034839871531,
+    "reference_observations": 250,
+    "reference_excludes_signal_day": true,
+    "current_weights": [
+      0.10164672855929123,
+      0.7566586986990392,
+      0.14169457274166963
+    ],
+    "covariance_shrinkage": 0.0,
+    "base_covariance_shrinkage": 0.0
+  },
+  "decision": {
+    "decision_status": "ok",
+    "as_of_date": "2018-05-31",
+    "market_state": "risk_elevated",
+    "confidence": 0.72,
+    "decision_summary": "股票资产60日收益为负且波动率显著高于债券和黄金，组合当前回撤-12.9%已触发回撤预警，战略层增长稳健但战术层动能偏弱，故适度下调股票风险预算、维持债券与黄金的分散化配置。",
+    "key_evidence": [
+      "510300的60日收益-5.45%、20日波动率16.5%，在三个资产中风险最高，且60日与250日波动率均高于债券和黄金。",
+      "组合当前回撤-12.9%已触发回撤预警，回撤归因显示510300贡献-17.3%，是主要拖累，债券和黄金分别正贡献2.9%和1.6%。",
+      "60日股债相关性-0.187、股金相关性-0.278，分散化效果仍有效，支持保留债券和黄金的较高风险预算。",
+      "战略层PMI 51.9、GDP同比6.9%显示增长稳健，但战术层60日动量为负、价格低于120日均线5.1%，短期风险偏高。",
+      "实际风险贡献与目标预算偏差较小（510300 +4.7pct、511010 -3.5pct、518880 -1.2pct），集中度NEFF为2.88，未出现极端集中。",
+      "Shibor 3M 60日下行39bp、LPR 1年变动仅1bp，流动性边际改善，对债券形成一定支撑。"
+    ],
+    "failure_assumption": "若股票市场短期出现强劲反弹或股债负相关性显著减弱，则下调股票风险预算可能低估其修复弹性；若回撤进一步扩大，当前调整幅度可能不足。",
+    "risk_budget": {
+      "510300": 0.33,
+      "511010": 0.42,
+      "518880": 0.25
+    }
+  },
+  "decision_metadata": {
+    "model": "deepseek-flash",
+    "finish_reason": "stop",
+    "attempt": 1,
+    "elapsed_seconds": 3.406,
+    "prompt_tokens": 4188,
+    "completion_tokens": 443,
+    "total_tokens": 4631,
+    "reasoning_tokens": null,
+    "reasoning_content": null,
+    "response_id": "73e750f4-af3d-46ab-95e9-2fa9a0c65541",
+    "requested_at": "2026-12-03T23:31:46.226054+08:00",
+    "request_params": {
+      "model": "deepseek-flash",
+      "temperature": 0.1,
+      "max_tokens": 4096,
+      "response_format": {
+        "type": "json_object"
+      },
+      "thinking": "disabled",
+      "stream": false,
+      "tools_enabled": false
+    },
+    "cache_hit_tokens": 3584,
+    "cache_miss_tokens": 604,
+    "cache_tokens_known": true,
+    "cost_cny": 0.00244768,
+    "cost_basis": "usage prompt_cache_hit/miss tokens",
+    "cost_uncertain": false,
+    "cost_is_upper_bound": false,
+    "pricing_period": "off_peak",
+    "pricing_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "pricing_effective_date": "2026-09-10",
+    "budget_limit_cny": 20.0,
+    "budget_spent_cny": 0.33912884,
+    "budget_uncertain_cny": 0.0,
+    "budget_remaining_cny": 19.66087116
+  },
+  "state_before": {
+    "nav": 1292261.3434065534,
+    "closing_weights": {
+      "510300": 0.10164672855929123,
+      "511010": 0.7566586986990392,
+      "518880": 0.14169457274166963
+    },
+    "effective_budget": {
+      "510300": 0.3373160852530661,
+      "511010": 0.4145484295281737,
+      "518880": 0.24813548521876025
+    },
+    "history_end": "2018-05-31"
+  },
+  "smoothed_risk_budget": {
+    "510300": 0.3336580426265331,
+    "511010": 0.4172742147640869,
+    "518880": 0.24906774260938014
+  },
+  "target_weights": {
+    "510300": 0.09273813364840805,
+    "511010": 0.7663484803304914,
+    "518880": 0.1409133860211005
+  },
+  "solver": {
+    "weights": [
+      0.09273813364840805,
+      0.7663484803304914,
+      0.1409133860211005
+    ],
+    "rc_pct": [
+      0.33434675533348884,
+      0.4167707380601403,
+      0.2488825066063708
+    ],
+    "iters": 2,
+    "converged": true,
+    "max_budget_error": 0.0006887127069557519,
+    "method": "fixed_point",
+    "shrinkage": 0.0
+  },
+  "fallback_used": false,
+  "fallback_action": "model_decision",
+  "fallback_reason": null,
+  "ledger_period_status": "applied",
+  "trade": {
+    "amounts": {
+      "510300": -10703.710591441326,
+      "511010": 11433.3266351216,
+      "518880": -736.47809827741
+    },
+    "cost_amount": 6.86205459732475,
+    "cost_rate": 5.310113648710999e-06,
+    "turnover": 0.008856757327329797
+  },
+  "state_after": {
+    "nav": 1291296.178069248,
+    "holdings": {
+      "510300": 0.09273813364840805,
+      "511010": 0.7663484803304914,
+      "518880": 0.1409133860211005
+    },
+    "effective_budget": {
+      "510300": 0.3336580426265331,
+      "511010": 0.4172742147640869,
+      "518880": 0.24906774260938014
+    }
+  },
+  "feedback_used_next_round": "2018-06-29",
+  "no_lookahead": true,
+  "covariance_shrinkage": 0.0
+}
