@@ -145,7 +145,11 @@ def page_workbench() -> None:
                     # and state_context). The decision engine expects the public
                     # MarketDataInput shape and adds those layers itself.
                     live_input = {key: raw_input[key] for key in ("as_of_date", "market_features", "asset_correlations", "data_quality") if key in raw_input}
-                    feedback = live_record.get("feedback") or ({} if group == "A" else None)
+                    # A is the no-risk-feedback control group. An empty dict is
+                    # still interpreted as feedback by the validator, so pass
+                    # None explicitly for A rather than forwarding the archive
+                    # placeholder.
+                    feedback = None if group == "A" else (live_record.get("feedback") or None)
                     result, metadata = generate_decision(live_input, group=group, feedback=feedback, state_context=live_record.get("state_context"))
                     # Continue the live proposal through the same local risk
                     # integration used by the archive.
