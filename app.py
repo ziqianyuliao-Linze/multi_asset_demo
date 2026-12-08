@@ -19,6 +19,15 @@ from dotenv import load_dotenv
 from ui_data import ASSETS, GROUPS, archive_status, grouped_records, load_formal_metadata, load_formal_nav, load_formal_strategy_metrics, load_offline_snapshot, load_single_date_snapshot
 
 load_dotenv()
+try:
+    # Streamlit Community Cloud injects secrets through st.secrets rather than
+    # the process environment. Keep the local .env workflow unchanged while
+    # allowing the same server-side key to work after deployment.
+    if "DEEPSEEK_API_KEY" in st.secrets and st.secrets["DEEPSEEK_API_KEY"]:
+        os.environ.setdefault("DEEPSEEK_API_KEY", str(st.secrets["DEEPSEEK_API_KEY"]))
+except Exception:
+    # Missing local secrets.toml is normal during offline development.
+    pass
 
 st.set_page_config(page_title="ADAPT-AI 智能决策系统", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
