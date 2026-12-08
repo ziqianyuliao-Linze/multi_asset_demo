@@ -371,6 +371,7 @@ def page_results() -> None:
     if not nav.empty:
         nav["组别"] = nav["group"].map(lambda g: f"{g}组 · {GROUP_MEANINGS.get(g, '')}")
         chart = px.line(nav, x="date", y="nav", color="组别", title="A-D 组合累计净值（正式 2015—2026 归档）", labels={"nav": "净值", "date": "日期", "组别": "实验组"})
+        chart.update_traces(line={"width": 1.7})
         chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"])
         st.plotly_chart(chart, width="stretch")
         pivot = nav.pivot_table(index="date", columns="group", values="nav", aggfunc="last")
