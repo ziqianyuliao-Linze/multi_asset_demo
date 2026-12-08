@@ -45,11 +45,24 @@ html, body, [data-testid='stAppViewContainer'] {{ background: {COLORS['bg']}; co
 [data-testid='stMetricValue'] {{ color: {COLORS['text']}; }}
 .adapt-card {{ background: {COLORS['panel']}; border: 1px solid {COLORS['border']}; border-radius: 12px; padding: 16px; min-height: 108px; }}
 .adapt-muted {{ color: {COLORS['muted']}; font-size: 0.9rem; }}
+.adapt-flow-card {{ background: linear-gradient(145deg, {COLORS['panel']}, {COLORS['panel2']}); border: 1px solid {COLORS['border']}; border-radius: 12px; padding: 14px 16px; min-height: 112px; }}
+.adapt-flow-kicker {{ color: {COLORS['blue']}; font-size: .72rem; font-weight: 700; letter-spacing: .12em; }}
+.adapt-flow-title {{ color: {COLORS['text']}; font-size: 1.02rem; font-weight: 700; margin: 5px 0 7px; }}
+.adapt-flow-copy {{ color: {COLORS['muted']}; font-size: .84rem; line-height: 1.45; }}
+.adapt-flow-arrow {{ color: {COLORS['teal']}; font-size: 1.55rem; text-align: center; padding-top: 42px; }}
 </style>""", unsafe_allow_html=True)
 
 
 def card(label: str, value: str, note: str = "") -> None:
     st.markdown(f"<div class='adapt-card'><div class='adapt-muted'>{label}</div><div style='font-size:1.55rem;font-weight:700;margin-top:8px'>{value}</div><div class='adapt-muted'>{note}</div></div>", unsafe_allow_html=True)
+
+
+def flow_card(kicker: str, title: str, copy: str) -> None:
+    st.markdown(
+        f"<div class='adapt-flow-card'><div class='adapt-flow-kicker'>{kicker}</div>"
+        f"<div class='adapt-flow-title'>{title}</div><div class='adapt-flow-copy'>{copy}</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def page_overview() -> None:
@@ -67,6 +80,26 @@ def page_overview() -> None:
     st.dataframe(pd.DataFrame(archive_status()), width="stretch", hide_index=True)
     source_label = "已组装的正式 A-D 归档" if offline.mode == "formal_assembled" else "离线集成样例"
     st.info(f"当前可直接回放：{source_label} {offline.summary.get('decisions', '未知')} 条；正式、修订与消融批次分开标识，未找到的批次显示为未知。")
+    st.subheader("决策闭环")
+    st.caption("每一期只使用信号日之前可获得的信息；成交日为 T+1，执行反馈进入下一期。")
+    f1, a1, f2, a2, f3 = st.columns([1, 0.12, 1, 0.12, 1])
+    with f1:
+        flow_card("01 · 输入", "双层信息", "战略层与战术层信息、历史决策、A-D 组反馈")
+    with a1:
+        st.markdown("<div class='adapt-flow-arrow'>→</div>", unsafe_allow_html=True)
+    with f2:
+        flow_card("02 · 处理", "校验与求解", "结构校验 → 风险预算平滑 → 数值求解")
+    with a2:
+        st.markdown("<div class='adapt-flow-arrow'>→</div>", unsafe_allow_html=True)
+    with f3:
+        flow_card("03 · 输出", "组合决策", "市场状态、资金权重、风险贡献与模型解释")
+    st.markdown(
+        "<div class='adapt-flow-card' style='margin-top:10px;border-color:rgba(66,184,165,.55)'>"
+        "<div class='adapt-flow-kicker' style='color:#42B8A5'>04 · T+1 反馈</div>"
+        "<div class='adapt-flow-title'>实际执行结果回到下一期</div>"
+        "<div class='adapt-flow-copy'>记录成交、换手、成本与风险归因；正式归档只读，实时请求单独保存，不覆盖历史实验。</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def _record_frame(record: dict[str, Any]) -> pd.DataFrame:
