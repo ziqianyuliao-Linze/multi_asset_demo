@@ -149,7 +149,18 @@ def page_workbench() -> None:
                     # still interpreted as feedback by the validator, so pass
                     # None explicitly for A rather than forwarding the archive
                     # placeholder.
-                    feedback = None if group == "A" else (live_record.get("feedback") or None)
+                    from llm_decision.validator import GROUP_FEEDBACK_FIELDS
+
+                    signal_date = live_record.get("signal_date") or live_input.get("as_of_date")
+                    feedback_source = live_record.get("feedback") or {}
+                    if group == "A":
+                        feedback = None
+                    else:
+                        allowed_feedback = GROUP_FEEDBACK_FIELDS[group]
+                        feedback = {
+                            "as_of_date": signal_date,
+                            **{key: feedback_source[key] for key in allowed_feedback if key in feedback_source},
+                        }
                     result, metadata = generate_decision(live_input, group=group, feedback=feedback, state_context=live_record.get("state_context"))
                     # Continue the live proposal through the same local risk
                     # integration used by the archive.
@@ -159,7 +170,6 @@ def page_workbench() -> None:
 
                     matrix_path = Path(__file__).resolve().parent / "data" / "unified_returns.xlsx"
                     market_records = read_matrix(matrix_path)
-                    signal_date = live_record.get("signal_date") or live_input.get("as_of_date")
                     covariance, shrinkage = covariance_at(market_records, signal_date)
                     state_before = live_record.get("state_before") or {}
                     previous_budget = live_record.get("previous_effective_budget") or state_before.get("effective_budget") or {asset: 1 / 3 for asset in ASSETS}
