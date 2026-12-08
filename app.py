@@ -23,6 +23,12 @@ load_dotenv()
 st.set_page_config(page_title="ADAPT-AI 智能决策系统", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
 COLORS = {"bg": "#0B1220", "panel": "#111C2E", "panel2": "#162438", "border": "#304158", "text": "#F1F5F9", "muted": "#A8B8CC", "blue": "#6495ED", "teal": "#42B8A5", "gold": "#D4AE6A", "red": "#E87979"}
+GROUP_MEANINGS = {
+    "A": "无风险反馈",
+    "B": "收益反馈",
+    "C": "整体风险反馈",
+    "D": "多维风险归因反馈",
+}
 st.markdown(f"""<style>
 html, body, [data-testid='stAppViewContainer'] {{ background: {COLORS['bg']}; color: {COLORS['text']}; }}
 [data-testid='stSidebar'] {{ background: {COLORS['panel']}; }}
@@ -181,11 +187,11 @@ def page_risk() -> None:
         c1, c2 = st.columns(2)
         with c1:
             drawdown = px.bar(risk_frame, x="group", y="drawdown", text_auto=".2%", title="当前回撤（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
-            drawdown.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"dtick": 0.01, "tickformat": ".1%"})
+            drawdown.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"nticks": 5, "tickformat": ".1%"})
             st.plotly_chart(drawdown, width="stretch")
         with c2:
             cvar = px.bar(risk_frame, x="group", y="cvar95", text_auto=".3%", title="CVaR 95%（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
-            cvar.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"dtick": 0.001, "tickformat": ".2%"})
+            cvar.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"nticks": 5, "tickformat": ".2%"})
             st.plotly_chart(cvar, width="stretch")
     st.info("风险中心读取单日期离线样例；A-D 的反馈字段按原归档隔离展示。")
 
@@ -198,13 +204,21 @@ def page_history() -> None:
     rows = []
     for group, records in grouped.items():
         for record in records:
-            rows.append({"group": group, "signal_date": record.get("signal_date"), "trade_date": record.get("trade_date"), "fallback": record.get("fallback_used"), "no_lookahead": record.get("no_lookahead"), "run_id": record.get("run_id")})
+            rows.append({"group": group, "组别含义": GROUP_MEANINGS[group], "signal_date": record.get("signal_date"), "trade_date": record.get("trade_date"), "fallback": record.get("fallback_used"), "no_lookahead": record.get("no_lookahead"), "run_id": record.get("run_id")})
     history_frame = pd.DataFrame(rows)
     dates = sorted(history_frame["signal_date"].dropna().unique().tolist()) if not history_frame.empty else []
-    selected_date = st.selectbox("指定信号日期", dates) if dates else None
-    if selected_date:
-        st.caption("同一日期下的 A-D 隔离比较；成交日必须晚于或等于信号日。")
-        st.dataframe(history_frame[history_frame["signal_date"] == selected_date], width="stretch", hide_index=True)
+    if dates:
+        st.subheader("三期对比")
+        st.caption("可分别设置起始期、中间期和末期；每个日期都会展示 A-D 四组的同日决策。")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            start_date = st.selectbox("起始期", dates, index=0, key="history_start_date")
+        with c2:
+            middle_date = st.selectbox("中间期", dates, index=len(dates) // 2, key="history_middle_date")
+        with c3:
+            end_date = st.selectbox("末期", dates, index=len(dates) - 1, key="history_end_date")
+        selected_dates = [start_date, middle_date, end_date]
+        st.dataframe(history_frame[history_frame["signal_date"].isin(selected_dates)], width="stretch", hide_index=True)
     else:
         st.dataframe(history_frame, width="stretch", hide_index=True)
 
@@ -224,9 +238,17 @@ def page_results() -> None:
     st.dataframe(display.style.format({c: "{:.2%}" for c in ["累计收益", "年化收益", "年化波动", "最大回撤"]} | {"Sharpe": "{:.3f}", "总换手": "{:.3f}", "交易成本": "¥{:,.2f}"}), width="stretch", hide_index=True)
     nav = load_formal_nav()
     if not nav.empty:
-        chart = px.line(nav, x="date", y="nav", color="group", title="A-D 组合累计净值（正式 2015—2026 归档）", labels={"nav": "净值", "date": "日期", "group": "组别"})
+        nav["组别"] = nav["group"].map(lambda g: f"{g}组 · {GROUP_MEANINGS.get(g, '')}")
+        chart = px.line(nav, x="date", y="nav", color="组别", title="A-D 组合累计净值（正式 2015—2026 归档）", labels={"nav": "净值", "date": "日期", "组别": "实验组"})
         chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"])
         st.plotly_chart(chart, width="stretch")
+        pivot = nav.pivot_table(index="date", columns="group", values="nav", aggfunc="last")
+        if "A" in pivot.columns:
+            delta = pivot.subtract(pivot["A"], axis=0).drop(columns=["A"]).reset_index().melt(id_vars="date", var_name="group", value_name="delta")
+            delta["组别"] = delta["group"].map(lambda g: f"{g}组 · {GROUP_MEANINGS.get(g, '')}")
+            delta_chart = px.line(delta, x="date", y="delta", color="组别", markers=True, title="相对 A 组的净值差异", labels={"delta": "净值差异", "date": "日期", "组别": "实验组"})
+            delta_chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"tickformat": ".2%"})
+            st.plotly_chart(delta_chart, width="stretch")
     c1, c2 = st.columns(2)
     with c1:
         cost = frame[["group", "total_cost"]].rename(columns={"group": "组别", "total_cost": "交易成本"})
@@ -241,6 +263,9 @@ def main() -> None:
     st.sidebar.markdown("<div class='adapt-nav-title'>Workspace navigation</div>", unsafe_allow_html=True)
     pages = ["01  ·  系统总览", "02  ·  智能决策工作台", "03  ·  风险分析中心", "04  ·  历史实验回放", "05  ·  研究成果分析"]
     selected = st.sidebar.radio("导航", pages, label_visibility="collapsed")
+    with st.sidebar.expander("A-D 实验组含义", expanded=False):
+        for code, meaning in GROUP_MEANINGS.items():
+            st.markdown(f"**{code} 组** · {meaning}")
     page = selected.split("·", 1)[1].strip()
     {"系统总览": page_overview, "智能决策工作台": page_workbench, "风险分析中心": page_risk, "历史实验回放": page_history, "研究成果分析": page_results}[page]()
 
