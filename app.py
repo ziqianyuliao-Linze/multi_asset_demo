@@ -105,7 +105,19 @@ def page_workbench() -> None:
                     artifact_dir.mkdir(exist_ok=True)
                     (artifact_dir / f"{run_id}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
                     st.success(f"实时决策已完成并独立保存：{run_id}")
-                    st.json(payload, expanded=False)
+                    result_view = result or {}
+                    m1, m2 = st.columns(2)
+                    with m1:
+                        st.metric("市场状态", result_view.get("market_state", "未知"))
+                    with m2:
+                        st.metric("模型置信度", f"{result_view.get('confidence', 0):.1%}" if isinstance(result_view.get("confidence"), (int, float)) else "未知")
+                    budget = result_view.get("risk_budget") or {}
+                    if budget:
+                        budget_frame = pd.DataFrame([{"资产": asset, "模型风险预算": value} for asset, value in budget.items()])
+                        st.dataframe(budget_frame.style.format({"模型风险预算": "{:.2%}"}), width="stretch", hide_index=True)
+                    st.markdown(f"**模型摘要：** {result_view.get('decision_summary', '未返回摘要')}")
+                    with st.expander("查看完整实时结果与元数据", expanded=False):
+                        st.json(payload)
                 except Exception as exc:
                     st.error(f"实时决策失败：{exc}")
         return
