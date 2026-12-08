@@ -89,9 +89,13 @@ def page_workbench() -> None:
                     # Reuse the selected historical market package; no future data
                     # or automatic refresh is introduced by the live entry point.
                     live_record = groups[group][-1] if groups.get(group) else {}
-                    live_input = live_record.get("model_input", {})
+                    raw_input = live_record.get("model_input", {})
+                    # The archive stores the expanded prompt (including feedback
+                    # and state_context). The decision engine expects the public
+                    # MarketDataInput shape and adds those layers itself.
+                    live_input = {key: raw_input[key] for key in ("as_of_date", "market_features", "asset_correlations", "data_quality") if key in raw_input}
                     feedback = live_record.get("feedback") or ({} if group == "A" else None)
-                    result, metadata = generate_decision(live_input, group=group, feedback=feedback)
+                    result, metadata = generate_decision(live_input, group=group, feedback=feedback, state_context=live_record.get("state_context"))
                     run_id = datetime.now(timezone.utc).strftime("live-%Y%m%dT%H%M%SZ")
                     payload = {"run_id": run_id, "mode": "live", "group": group, "result": result, "metadata": metadata}
                     artifact_dir = Path(__file__).resolve().parent / "runtime_artifacts"
