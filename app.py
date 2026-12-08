@@ -1,0 +1,170 @@
+"""ADAPT-AI P0 read-only Streamlit workbench.
+
+Default mode is local offline replay. A live DeepSeek call is available only
+behind an explicit user action and never substitutes for an archive result.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from ui_data import ASSETS, GROUPS, archive_status, grouped_records, load_formal_metadata, load_offline_snapshot, load_single_date_snapshot
+
+st.set_page_config(page_title="ADAPT-AI 智能决策系统", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
+
+COLORS = {"bg": "#0B1220", "panel": "#111C2E", "panel2": "#162438", "border": "#304158", "text": "#F1F5F9", "muted": "#A8B8CC", "blue": "#6495ED", "teal": "#42B8A5", "gold": "#D4AE6A", "red": "#E87979"}
+st.markdown(f"""<style>
+html, body, [data-testid='stAppViewContainer'] {{ background: {COLORS['bg']}; color: {COLORS['text']}; }}
+[data-testid='stSidebar'] {{ background: {COLORS['panel']}; }}
+[data-testid='stMetricValue'] {{ color: {COLORS['text']}; }}
+.adapt-card {{ background: {COLORS['panel']}; border: 1px solid {COLORS['border']}; border-radius: 12px; padding: 16px; min-height: 108px; }}
+.adapt-muted {{ color: {COLORS['muted']}; font-size: 0.9rem; }}
+</style>""", unsafe_allow_html=True)
+
+
+def card(label: str, value: str, note: str = "") -> None:
+    st.markdown(f"<div class='adapt-card'><div class='adapt-muted'>{label}</div><div style='font-size:1.55rem;font-weight:700;margin-top:8px'>{value}</div><div class='adapt-muted'>{note}</div></div>", unsafe_allow_html=True)
+
+
+def page_overview() -> None:
+    st.title("ADAPT-AI 智能决策系统")
+    st.caption("P0 基础框架 · 本地离线只读回放 · Python / Streamlit / Plotly")
+    formal = load_formal_metadata()
+    offline = load_offline_snapshot()
+    window = formal.get("backtest_window", {})
+    c = st.columns(4)
+    with c[0]: card("收益矩阵", str(formal.get("matrix", {}).get("rows", "未知")), "行数以审计归档为准")
+    with c[1]: card("月度信号", str(window.get("n_monthly_signals", "未知")), "正式窗口")
+    with c[2]: card("离线决策样例", str(offline.summary.get("decisions", "未知")), "A-D × 三周期")
+    with c[3]: card("API 调用", "0", "默认离线模式")
+    st.subheader("归档与可用性")
+    st.dataframe(pd.DataFrame(archive_status()), width="stretch", hide_index=True)
+    st.info("正式历史批次与修订/消融批次在当前仓库中分开标识；未找到的批次显示为未知，不用样例结果冒充正式结果。")
+
+
+def _record_frame(record: dict[str, Any]) -> pd.DataFrame:
+    rows = []
+    budget = record.get("smoothed_risk_budget") or record.get("decision", {}).get("risk_budget") or {}
+    weights = record.get("target_weights") or {}
+    rc = record.get("solver", {}).get("rc_pct", [])
+    for i, asset in enumerate(ASSETS):
+        rows.append({"asset": asset, "risk_budget": budget.get(asset), "target_weight": weights.get(asset), "risk_contribution": rc[i] if i < len(rc) else None})
+    return pd.DataFrame(rows)
+
+
+def page_workbench() -> None:
+    st.title("智能决策工作台")
+    snapshot = load_offline_snapshot()
+    mode = st.radio("数据模式", ["离线归档回放", "实时 DeepSeek（显式触发）"], horizontal=True)
+    if mode == "实时 DeepSeek（显式触发）":
+        st.warning("实时调用不会写入历史归档；仅在勾选确认并点击按钮后尝试，失败也不会伪装成历史结果。")
+        confirm = st.checkbox("我确认主动触发一次实时请求")
+        if st.button("触发实时决策", type="primary", disabled=not confirm):
+            if not os.getenv("DEEPSEEK_API_KEY"):
+                st.error("未发现 DEEPSEEK_API_KEY，未发起请求。")
+            else:
+                st.info("P0 仅提供显式触发入口；实时结果接入将在后续阶段完成。")
+        return
+    groups = grouped_records(snapshot)
+    group = st.selectbox("实验组（A-D 隔离）", GROUPS)
+    records = groups[group]
+    if not records:
+        st.warning("当前离线归档没有该组记录。")
+        return
+    labels = [f"{r.get('signal_date', r.get('as_of_date', '?'))} → {r.get('trade_date', '?')}" for r in records]
+    selected = st.selectbox("信号期 / T+1 成交期", range(len(records)), format_func=lambda i: labels[i])
+    record = records[selected]
+    st.caption(f"只读来源：{snapshot.source} · api_called={record.get('decision_metadata', {}).get('api_called', record.get('api_called', False))}")
+    frame = _record_frame(record)
+    decision = record.get("decision", {})
+    state = record.get("state_context", {})
+    process_steps = [
+        ("信息读取", bool(state), "战略层 / 战术层"),
+        ("历史记录 / API", True, "离线归档读取" if not record.get("decision_metadata", {}).get("api_called") else "实时 API 返回"),
+        ("结构校验", decision.get("decision_status") == "ok", "JSON 决策结构"),
+        ("预算平滑", bool(record.get("smoothed_risk_budget")), "前期预算 → 生效预算"),
+        ("数值求解", bool(record.get("solver", {}).get("converged")), record.get("solver", {}).get("method", "unknown")),
+    ]
+    left, middle, right = st.columns(3, gap="medium")
+    with left:
+        st.subheader("决策输入")
+        st.metric("信号日期", record.get("signal_date", record.get("as_of_date", "未知")))
+        st.metric("T+1 成交日", record.get("trade_date", "未知"))
+        st.markdown(f"**实验组：** {group}  · **模式：** 离线只读")
+        st.markdown("**战略层**")
+        st.json(state.get("strategic", {}), expanded=False)
+        st.markdown("**战术层**")
+        st.json(state.get("tactical", {}), expanded=False)
+    with middle:
+        st.subheader("真实处理过程")
+        for label, ok, detail in process_steps:
+            icon = "✅" if ok else "⚠️"
+            st.markdown(f"{icon} **{label}**  \n<span class='adapt-muted'>{detail}</span>", unsafe_allow_html=True)
+        with st.expander("执行证据", expanded=False):
+            st.json({"fallback": {"used": record.get("fallback_used"), "action": record.get("fallback_action")}, "no_lookahead": record.get("no_lookahead"), "state_before": record.get("state_before"), "state_after": record.get("state_after")})
+    with right:
+        st.subheader("决策输出")
+        st.metric("市场状态", decision.get("market_state", "未知"))
+        st.markdown("**风险预算 → 资金权重 → 实际风险贡献**")
+        st.dataframe(frame.style.format({c: "{:.2%}" for c in frame.columns if c != "asset"}), width="stretch", hide_index=True)
+        st.caption(f"求解状态：{'收敛' if record.get('solver', {}).get('converged') else '待核查'} · 最大预算误差 {record.get('solver', {}).get('max_budget_error', '未知')}")
+    st.subheader("风险预算传导")
+    fig = px.bar(frame, x="asset", y=["risk_budget", "risk_contribution"], barmode="group", color_discrete_sequence=[COLORS["gold"], COLORS["teal"]], title="预算与实际风险贡献")
+    fig.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], legend_title_text="")
+    st.plotly_chart(fig, width="stretch")
+
+
+def page_risk() -> None:
+    st.title("风险分析中心")
+    snapshot = load_single_date_snapshot()
+    rows = []
+    for record in snapshot.records:
+        feedback = record.get("feedback") or {}
+        rows.append({"group": record.get("group"), "drawdown": feedback.get("current_drawdown"), "cvar95": feedback.get("cvar_95"), "neff": (feedback.get("concentration_state") or {}).get("neff"), "budget_deviation": str(feedback.get("budget_deviation", {}))})
+    risk_frame = pd.DataFrame(rows)
+    st.dataframe(risk_frame, width="stretch", hide_index=True)
+    if not risk_frame.empty:
+        chart = px.bar(risk_frame, x="group", y=["drawdown", "cvar95"], barmode="group", title="A-D 风险反馈对比", color_discrete_sequence=[COLORS["red"], COLORS["gold"]])
+        chart.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"])
+        st.plotly_chart(chart, width="stretch")
+    st.info("风险中心读取单日期离线样例；A-D 的反馈字段按原归档隔离展示。")
+
+
+def page_history() -> None:
+    st.title("历史实验回放")
+    snapshot = load_offline_snapshot()
+    st.write("模式：离线、只读、T+1。")
+    grouped = grouped_records(snapshot)
+    rows = []
+    for group, records in grouped.items():
+        for record in records:
+            rows.append({"group": group, "signal_date": record.get("signal_date"), "trade_date": record.get("trade_date"), "fallback": record.get("fallback_used"), "no_lookahead": record.get("no_lookahead"), "run_id": record.get("run_id")})
+    history_frame = pd.DataFrame(rows)
+    dates = sorted(history_frame["signal_date"].dropna().unique().tolist()) if not history_frame.empty else []
+    selected_date = st.selectbox("指定信号日期", dates) if dates else None
+    if selected_date:
+        st.caption("同一日期下的 A-D 隔离比较；成交日必须晚于或等于信号日。")
+        st.dataframe(history_frame[history_frame["signal_date"] == selected_date], width="stretch", hide_index=True)
+    else:
+        st.dataframe(history_frame, width="stretch", hide_index=True)
+
+
+def page_results() -> None:
+    st.title("研究成果分析")
+    st.write("七策略比较入口：A-D + 等权 / 最小方差 / 风险平价。")
+    st.warning("当前仓库未发现基准策略正式指标文件；因此基准的数值指标保持未知，不从 README 文字硬编码。")
+    st.dataframe(pd.DataFrame({"策略": ["A", "B", "C", "D", "等权", "最小方差", "风险平价"], "正式指标": ["已归档样例" ] * 4 + ["未知"] * 3}), width="stretch", hide_index=True)
+
+
+def main() -> None:
+    st.sidebar.markdown("## ADAPT-AI")
+    page = st.sidebar.radio("导航", ["系统总览", "智能决策工作台", "风险分析中心", "历史实验回放", "研究成果分析"])
+    {"系统总览": page_overview, "智能决策工作台": page_workbench, "风险分析中心": page_risk, "历史实验回放": page_history, "研究成果分析": page_results}[page]()
+
+
+if __name__ == "__main__":
+    main()

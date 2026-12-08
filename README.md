@@ -63,3 +63,33 @@ Stage 4: Complete Backtesting and Comparison
 Stage 5: Results Analysis and Research Improvement
 
 Stage 6: Paper Writing and Finalization
+
+## 7. ADAPT-AI Streamlit workbench
+
+The stage-seven prototype is on branch `dev/stage7-streamlit` and runs in
+offline read-only mode by default:
+
+```powershell
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The five pages are: system overview, intelligent decision workbench, risk
+analysis center, historical replay, and research results. The replay reads the
+existing `stage3/examples` fixtures and never treats a failed live call as a
+historical result. See [AUDIT.md](AUDIT.md) for the evidence inventory and
+known gaps.
+
+### Environment variables
+
+Copy `.env.example` to `.env` only when a user explicitly wants to test the
+live DeepSeek entry point. Never commit a real key. P0 does not call the API
+automatically.
+
+### Data interface
+
+The UI adapter in `ui_data.py` is read-only. It consumes the frozen return
+matrix and stage-three JSON records, preserving signal date, T+1 trade date,
+state context, decision metadata, smoothed risk budget, target weights, risk
+contributions, solver status, and feedback fields. Missing formal, revised, or
+ablation archives are surfaced as `unknown` rather than inferred.
