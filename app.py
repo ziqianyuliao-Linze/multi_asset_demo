@@ -164,7 +164,7 @@ def page_workbench() -> None:
         st.caption(f"求解状态：{'收敛' if record.get('solver', {}).get('converged') else '待核查'} · 最大预算误差 {record.get('solver', {}).get('max_budget_error', '未知')}")
     st.subheader("风险预算传导")
     fig = px.bar(frame, x="asset", y=["risk_budget", "risk_contribution"], barmode="group", text_auto=".1%", color_discrete_sequence=[COLORS["gold"], COLORS["teal"]], title="预算与实际风险贡献")
-    fig.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], legend_title_text="", yaxis={"range": [0, 0.52], "tickformat": ".0%"})
+    fig.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], legend_title_text="", yaxis={"range": [0, 0.52], "dtick": 0.05, "tickformat": ".0%"})
     st.plotly_chart(fig, width="stretch")
 
 
@@ -181,11 +181,11 @@ def page_risk() -> None:
         c1, c2 = st.columns(2)
         with c1:
             drawdown = px.bar(risk_frame, x="group", y="drawdown", text_auto=".2%", title="当前回撤（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
-            drawdown.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"tickformat": ".1%"})
+            drawdown.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"dtick": 0.01, "tickformat": ".1%"})
             st.plotly_chart(drawdown, width="stretch")
         with c2:
             cvar = px.bar(risk_frame, x="group", y="cvar95", text_auto=".3%", title="CVaR 95%（独立量纲）", color="group", color_discrete_sequence=[COLORS["blue"], COLORS["teal"], COLORS["gold"], COLORS["red"]])
-            cvar.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"tickformat": ".2%"})
+            cvar.update_layout(template="plotly_dark", paper_bgcolor=COLORS["panel"], plot_bgcolor=COLORS["panel"], yaxis={"dtick": 0.001, "tickformat": ".2%"})
             st.plotly_chart(cvar, width="stretch")
     st.info("风险中心读取单日期离线样例；A-D 的反馈字段按原归档隔离展示。")
 
