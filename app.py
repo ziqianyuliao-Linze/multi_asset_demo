@@ -138,8 +138,43 @@ def page_workbench() -> None:
                     live_input = {key: raw_input[key] for key in ("as_of_date", "market_features", "asset_correlations", "data_quality") if key in raw_input}
                     feedback = live_record.get("feedback") or ({} if group == "A" else None)
                     result, metadata = generate_decision(live_input, group=group, feedback=feedback, state_context=live_record.get("state_context"))
+                    # Continue the live proposal through the same local risk
+                    # integration used by the archive.
+                    from data_processing.feature_builder import read_matrix
+                    from risk_metrics.risk_feedback import covariance_at
+                    from risk_metrics.risk_integration import decision_to_weights
+
+                    matrix_path = Path(__file__).resolve().parent / "data" / "unified_returns.xlsx"
+                    market_records = read_matrix(matrix_path)
+                    signal_date = live_record.get("signal_date") or live_input.get("as_of_date")
+                    covariance, shrinkage = covariance_at(market_records, signal_date)
+                    state_before = live_record.get("state_before") or {}
+                    previous_budget = live_record.get("previous_effective_budget") or state_before.get("effective_budget") or {asset: 1 / 3 for asset in ASSETS}
+                    closing_weights = live_record.get("closing_weights_on_signal_date") or state_before.get("closing_weights") or {asset: 1 / 3 for asset in ASSETS}
+                    proposal = decision_to_weights(
+                        result,
+                        [previous_budget[asset] for asset in ASSETS],
+                        [closing_weights[asset] for asset in ASSETS],
+                        covariance,
+                        signal_date,
+                    )
+                    if proposal.get("status") != "proposal":
+                        raise ValueError("本地风险预算求解未收敛，未展示为可执行权重")
                     run_id = datetime.now(timezone.utc).strftime("live-%Y%m%dT%H%M%SZ")
-                    payload = {"run_id": run_id, "mode": "live", "group": group, "result": result, "metadata": metadata}
+                    payload = {
+                        "run_id": run_id,
+                        "mode": "live",
+                        "group": group,
+                        "result": result,
+                        "metadata": metadata,
+                        "risk_integration": {
+                            "signal_date": signal_date,
+                            "covariance_shrinkage": shrinkage,
+                            "smoothed_risk_budget": proposal["risk_budget"],
+                            "target_weights": proposal["weights"],
+                            "solver": proposal["solver"],
+                        },
+                    }
                     artifact_dir = Path(__file__).resolve().parent / "runtime_artifacts"
                     artifact_dir.mkdir(exist_ok=True)
                     (artifact_dir / f"{run_id}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -154,6 +189,19 @@ def page_workbench() -> None:
                     if budget:
                         budget_frame = pd.DataFrame([{"资产": asset, "模型风险预算": value} for asset, value in budget.items()])
                         st.dataframe(budget_frame.style.format({"模型风险预算": "{:.2%}"}), width="stretch", hide_index=True)
+                    integration = payload["risk_integration"]
+                    st.subheader("风险预算求解结果")
+                    solved_frame = pd.DataFrame([
+                        {
+                            "资产": asset,
+                            "生效风险预算": integration["smoothed_risk_budget"].get(asset),
+                            "最终资金权重": integration["target_weights"].get(asset),
+                            "实际风险贡献": integration["solver"]["rc_pct"][idx],
+                        }
+                        for idx, asset in enumerate(ASSETS)
+                    ])
+                    st.dataframe(solved_frame.style.format({"生效风险预算": "{:.2%}", "最终资金权重": "{:.2%}", "实际风险贡献": "{:.2%}"}), width="stretch", hide_index=True)
+                    st.caption(f"求解器：{integration['solver'].get('method', 'unknown')} · {'已收敛' if integration['solver'].get('converged') else '未收敛'} · 最大预算误差 {integration['solver'].get('max_budget_error', float('nan')):.4f}")
                     st.markdown(f"**模型摘要：** {result_view.get('decision_summary', '未返回摘要')}")
                     with st.expander("查看完整实时结果与元数据", expanded=False):
                         st.json(payload)
