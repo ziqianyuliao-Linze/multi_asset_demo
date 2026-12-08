@@ -14,8 +14,11 @@ from typing import Any
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from dotenv import load_dotenv
 
 from ui_data import ASSETS, GROUPS, archive_status, grouped_records, load_formal_metadata, load_formal_nav, load_formal_strategy_metrics, load_offline_snapshot, load_single_date_snapshot
+
+load_dotenv()
 
 st.set_page_config(page_title="ADAPT-AI 智能决策系统", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
