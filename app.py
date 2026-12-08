@@ -241,6 +241,28 @@ def page_history() -> None:
             audit_rows.append({"组别": group, "信号日": record.get("signal_date"), "成交日": record.get("trade_date"), "无未来数据": record.get("no_lookahead"), "run_id": record.get("run_id")})
         st.subheader("三期决策结果")
         st.dataframe(pd.DataFrame(result_rows).style.format({"置信度": "{:.1%}", "换手率": "{:.1%}", "交易成本": "¥{:,.2f}"}), width="stretch", hide_index=True)
+        if selected_records:
+            states = sorted({r.get("decision", {}).get("market_state", "未知") for r in selected_records})
+            latest_records = [r for r in selected_records if r.get("signal_date") == end_date]
+            latest_weights = {
+                r.get("group"): (r.get("target_weights") or {})
+                for r in latest_records
+            }
+            max_asset, max_gap = "未知", 0.0
+            for asset in ASSETS:
+                values = [weights.get(asset, 0.0) for weights in latest_weights.values()]
+                if values and max(values) - min(values) > max_gap:
+                    max_asset, max_gap = asset, max(values) - min(values)
+            highest_cost = max(selected_records, key=lambda r: (r.get("trade") or {}).get("cost_amount", 0.0))
+            highest_cost_group = highest_cost.get("group", "未知")
+            highest_cost_value = (highest_cost.get("trade") or {}).get("cost_amount", 0.0)
+            st.subheader("三期回放结论")
+            st.info(
+                f"本次选定的起始期、中间期和末期共覆盖 {len(states)} 种市场状态（{ '、'.join(states) }）。"
+                f"末期 A-D 组之间差异最大的资产是 {max_asset}，权重极差约 {max_gap:.1%}；"
+                f"选定记录中 {highest_cost_group} 组单期交易成本最高，为 ¥{highest_cost_value:,.2f}。"
+                "这些结果说明风险反馈会改变部分风险预算和配置路径，但不能仅凭三期样本判断长期收益优劣。"
+            )
         with st.expander("查看审计字段（信号日 / T+1 / 无未来数据）"):
             st.dataframe(pd.DataFrame(audit_rows), width="stretch", hide_index=True)
     else:
