@@ -218,7 +218,31 @@ def page_history() -> None:
         with c3:
             end_date = st.selectbox("末期", dates, index=len(dates) - 1, key="history_end_date")
         selected_dates = [start_date, middle_date, end_date]
-        st.dataframe(history_frame[history_frame["signal_date"].isin(selected_dates)], width="stretch", hide_index=True)
+        selected_records = []
+        for group, records in grouped.items():
+            selected_records.extend([r for r in records if r.get("signal_date") in selected_dates])
+        result_rows = []
+        audit_rows = []
+        for record in sorted(selected_records, key=lambda r: (r.get("signal_date", ""), r.get("group", ""))):
+            group = record.get("group", "?")
+            decision = record.get("decision", {})
+            weights = record.get("target_weights", {})
+            budget = record.get("smoothed_risk_budget") or decision.get("risk_budget") or {}
+            result_rows.append({
+                "信号日": record.get("signal_date"),
+                "组别": f"{group}组 · {GROUP_MEANINGS.get(group, '')}",
+                "市场状态": decision.get("market_state", "未知"),
+                "置信度": decision.get("confidence"),
+                "生效风险预算": " · ".join(f"{a} {v:.1%}" for a, v in budget.items()),
+                "最终资金权重": " · ".join(f"{a} {v:.1%}" for a, v in weights.items()),
+                "换手率": (record.get("trade") or {}).get("turnover"),
+                "交易成本": (record.get("trade") or {}).get("cost_amount"),
+            })
+            audit_rows.append({"组别": group, "信号日": record.get("signal_date"), "成交日": record.get("trade_date"), "无未来数据": record.get("no_lookahead"), "run_id": record.get("run_id")})
+        st.subheader("三期决策结果")
+        st.dataframe(pd.DataFrame(result_rows).style.format({"置信度": "{:.1%}", "换手率": "{:.1%}", "交易成本": "¥{:,.2f}"}), width="stretch", hide_index=True)
+        with st.expander("查看审计字段（信号日 / T+1 / 无未来数据）"):
+            st.dataframe(pd.DataFrame(audit_rows), width="stretch", hide_index=True)
     else:
         st.dataframe(history_frame, width="stretch", hide_index=True)
 
