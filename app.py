@@ -23,6 +23,16 @@ COLORS = {"bg": "#0B1220", "panel": "#111C2E", "panel2": "#162438", "border": "#
 st.markdown(f"""<style>
 html, body, [data-testid='stAppViewContainer'] {{ background: {COLORS['bg']}; color: {COLORS['text']}; }}
 [data-testid='stSidebar'] {{ background: {COLORS['panel']}; }}
+[data-testid='stSidebar'] > div:first-child {{ padding: 2.2rem 1.15rem 1.5rem; }}
+[data-testid='stSidebar'] [data-testid='stMarkdownContainer'] h2 {{ letter-spacing: .08em; margin-bottom: .15rem; }}
+[data-testid='stSidebar'] .adapt-brand-sub {{ color: {COLORS['muted']}; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 1.65rem; }}
+[data-testid='stSidebar'] .adapt-nav-title {{ color: {COLORS['muted']}; font-size: .73rem; letter-spacing: .14em; text-transform: uppercase; margin: .4rem 0 .55rem; }}
+[data-testid='stSidebar'] [role='radiogroup'] {{ gap: .35rem; }}
+[data-testid='stSidebar'] [role='radiogroup'] label {{ border: 1px solid transparent; border-radius: 9px; padding: .58rem .7rem; color: {COLORS['muted']}; transition: background .15s ease, border-color .15s ease, color .15s ease; }}
+[data-testid='stSidebar'] [role='radiogroup'] label:hover {{ background: rgba(100,149,237,.10); border-color: rgba(100,149,237,.25); color: {COLORS['text']}; }}
+[data-testid='stSidebar'] [role='radiogroup'] label:has(input[aria-checked='true']) {{ background: linear-gradient(90deg, rgba(100,149,237,.24), rgba(66,184,165,.12)); border-color: rgba(100,149,237,.55); color: {COLORS['text']}; box-shadow: inset 3px 0 0 {COLORS['blue']}, 0 5px 18px rgba(0,0,0,.14); }}
+[data-testid='stSidebar'] [role='radiogroup'] label p {{ font-size: .98rem; font-weight: 600; }}
+[data-testid='stSidebar'] [role='radiogroup'] label div:first-child {{ width: 0; margin: 0; overflow: hidden; }}
 [data-testid='stMetricValue'] {{ color: {COLORS['text']}; }}
 .adapt-card {{ background: {COLORS['panel']}; border: 1px solid {COLORS['border']}; border-radius: 12px; padding: 16px; min-height: 108px; }}
 .adapt-muted {{ color: {COLORS['muted']}; font-size: 0.9rem; }}
@@ -182,7 +192,11 @@ def page_results() -> None:
 
 def main() -> None:
     st.sidebar.markdown("## ADAPT-AI")
-    page = st.sidebar.radio("导航", ["系统总览", "智能决策工作台", "风险分析中心", "历史实验回放", "研究成果分析"])
+    st.sidebar.markdown("<div class='adapt-brand-sub'>Adaptive Decision Intelligence</div>", unsafe_allow_html=True)
+    st.sidebar.markdown("<div class='adapt-nav-title'>Workspace navigation</div>", unsafe_allow_html=True)
+    pages = ["01  ·  系统总览", "02  ·  智能决策工作台", "03  ·  风险分析中心", "04  ·  历史实验回放", "05  ·  研究成果分析"]
+    selected = st.sidebar.radio("导航", pages, label_visibility="collapsed")
+    page = selected.split("·", 1)[1].strip()
     {"系统总览": page_overview, "智能决策工作台": page_workbench, "风险分析中心": page_risk, "历史实验回放": page_history, "研究成果分析": page_results}[page]()
 
 
